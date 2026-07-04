@@ -40,6 +40,8 @@ PAEDIA_SKIP_WEB_SERVER=1 PAEDIA_WEB_URL=http://localhost:7358 npm test
 
 Uses the same Firestore data as production (authenticated reads). Content is managed in Retool.
 
+For the full local test + auto-fix loop, see [docs/AUTOMATED_TESTING.md](docs/AUTOMATED_TESTING.md).
+
 ### Flutter 3.44 compatibility
 
 The FlutterFlow export pinned older packages. These were bumped/patched for current Flutter:

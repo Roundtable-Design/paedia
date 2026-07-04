@@ -7,7 +7,15 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 /// Sentry DSN from `--dart-define=SENTRY_DSN=...` (never commit the DSN).
 const String kSentryDsn = String.fromEnvironment('SENTRY_DSN');
 
+/// Override Sentry environment: `test`, `development`, `production`.
+const String kMonitoringEnv = String.fromEnvironment('MONITORING_ENV');
+
 bool get isSentryEnabled => kSentryDsn.isNotEmpty;
+
+String get monitoringEnvironment {
+  if (kMonitoringEnv.isNotEmpty) return kMonitoringEnv;
+  return kDebugMode ? 'development' : 'production';
+}
 
 /// Bootstrap the app with optional Sentry error + performance monitoring.
 Future<void> runAppWithMonitoring(Future<void> Function() appRunner) async {
@@ -22,7 +30,7 @@ Future<void> runAppWithMonitoring(Future<void> Function() appRunner) async {
   await SentryFlutter.init(
     (options) {
       options.dsn = kSentryDsn;
-      options.environment = kDebugMode ? 'development' : 'production';
+      options.environment = monitoringEnvironment;
       options.release =
           'paedia@${packageInfo.version}+${packageInfo.buildNumber}';
       options.dist = packageInfo.buildNumber;

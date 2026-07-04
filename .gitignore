@@ -38,7 +38,10 @@ Thumbs.db
 
 # Node (firebase functions)
 .env.test.local
+.env.sentry.local
+sentry.properties
 firebase/functions/node_modules/
 e2e/node_modules/
 e2e/test-results/
 e2e/playwright-report/
+artifacts/

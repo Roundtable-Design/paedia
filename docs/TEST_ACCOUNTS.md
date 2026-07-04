@@ -35,10 +35,22 @@ Sign in via **Log In** tab with email + password (not Google/Apple).
 - Passwords live only in `.env.test.local` (gitignored).
 - Do not use these accounts for production user data.
 
+## Reset passwords (CLI)
+
+The Firebase CLI is run via `npx` in this repo (no global install required):
+
+```bash
+npx firebase-tools@latest login --reauth
+node scripts/reset-test-passwords.mjs
+node scripts/seed-test-accounts.mjs
+```
+
 ## Troubleshooting
 
 | Error | Fix |
 |-------|-----|
 | `EMAIL_EXISTS` on first run | Normal on re-run; script signs in instead |
+| `INVALID_LOGIN_CREDENTIALS` on re-run | Run the reset-passwords commands above |
+| `command not found: firebase` | Use `npx firebase-tools@latest` instead of `firebase` |
 | `WEAK_PASSWORD` | Use 8+ chars with mixed case and symbols |
 | Firestore permission denied | Ensure Email/Password auth is enabled in Firebase console |

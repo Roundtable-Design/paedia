@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderScope;
+
+import '/core/features/experimental_features.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
 import 'package:go_router/go_router.dart';
 import 'package:page_transition/page_transition.dart';
@@ -28,6 +31,7 @@ import '/features/manuals/manual_hub_screen.dart';
 import '/features/manuals/participant_manual_screen.dart';
 import '/features/profile/profile_screen.dart';
 import '/features/reflections/reflections_screen.dart';
+import '/features/memorization/presentation/memorization_today_screen.dart';
 import '/index.dart';
 
 export 'package:go_router/go_router.dart';
@@ -74,6 +78,12 @@ class AppStateNotifier extends ChangeNotifier {
         user?.uid == null || newUser.uid == null || user?.uid != newUser.uid;
     initialUser ??= newUser;
     user = newUser;
+    if (shouldUpdate) {
+      final uid = newUser.uid;
+      final userId = uid != null && uid.isNotEmpty ? uid : null;
+      setMonitoringUser(userId: userId);
+      AppAnalytics.setUserId(userId);
+    }
     // Refresh the app on auth change unless explicitly marked otherwise.
     // No need to update unless the user has changed.
     if (notifyOnAuthChange && shouldUpdate) {
@@ -138,6 +148,16 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) {
         if (appStateNotifier.loggedIn && path == OnboardingScreen.routePath) {
           final doc = currentUserDocument;
           if (doc != null && doc.hasGender() && doc.hasStartDate()) {
+            return '/today';
+          }
+        }
+
+        if (path.startsWith('/memorize')) {
+          final container = ProviderScope.containerOf(context, listen: false);
+          final showMemorization = container
+              .read(experimentalFeaturesProvider)
+              .showScriptureMemorization;
+          if (!showMemorization) {
             return '/today';
           }
         }
@@ -215,6 +235,18 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) {
                   pageBuilder: (context, state) => buildPage(
                     state,
                     const ProfileScreen(),
+                  ),
+                ),
+              ],
+            ),
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: '/memorize',
+                  name: MemorizationTodayScreen.routeName,
+                  pageBuilder: (context, state) => buildPage(
+                    state,
+                    const MemorizationTodayScreen(),
                   ),
                 ),
               ],

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '/app_state.dart';
 import '/auth/firebase_auth/auth_util.dart';
+import '/core/monitoring/report_error.dart';
 import '/features/auth/login_screen.dart';
 import '/shared/widgets/loading_indicator.dart';
 
@@ -27,7 +28,8 @@ class _DeleteAccountWidgetState extends State<DeleteAccountWidget> {
         Navigator.of(context).pop();
         context.goNamed(LoginScreen.routeName);
       }
-    } catch (_) {
+    } catch (e, st) {
+      await reportUserFacingError(e, st, context: 'delete_account');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(

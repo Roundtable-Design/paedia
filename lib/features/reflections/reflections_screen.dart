@@ -11,6 +11,7 @@ import '/core/domain/date_math.dart';
 import '/core/providers/connectivity_provider.dart';
 import '/data/models/day.dart';
 import '/features/reflections/reflections_providers.dart';
+import '/core/monitoring/report_error.dart';
 import '/shared/utils/user_error_message.dart';
 import '/shared/widgets/cached_content_banner.dart';
 import '/shared/widgets/content_skeleton.dart';
@@ -20,6 +21,7 @@ import '/shared/widgets/expandable_panel_theme.dart';
 import '/shared/widgets/day_illustration.dart';
 import '/shared/widgets/html_content_view.dart';
 import '/shared/widgets/loading_indicator.dart';
+import '/features/memorization/presentation/widgets/memorization_today_card.dart';
 
 class ReflectionsScreen extends ConsumerWidget {
   const ReflectionsScreen({super.key});
@@ -41,7 +43,10 @@ class ReflectionsScreen extends ConsumerWidget {
       backgroundColor: theme.colorScheme.surface,
       body: SafeArea(
         child: profileAsync.when(
-          loading: () => ContentSkeleton.header(),
+          loading: () => Semantics(
+            identifier: 'reflections_loading',
+            child: ContentSkeleton.header(),
+          ),
           error: (e, _) => EmptyState(
             title: 'Unable to load profile',
             message: userFriendlyError(e),
@@ -129,6 +134,7 @@ class _StatusBody extends ConsumerWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            const MemorizationTodayCard(),
             if (!isProgrammePreStart(startDate)) const _TodaySection(),
             if (!isProgrammePreStart(startDate)) const SizedBox(height: 24),
             const _PastDaysSection(),
@@ -211,12 +217,15 @@ class _TodaySection extends ConsumerWidget {
             message: 'Check back later or contact your programme leader.',
           );
         }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (isOffline) const CachedContentBanner(),
-            _DayCard(day: day, theme: theme),
-          ],
+        return Semantics(
+          identifier: 'reflections_day_card',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (isOffline) const CachedContentBanner(),
+              _DayCard(day: day, theme: theme),
+            ],
+          ),
         );
       },
     );
@@ -292,7 +301,8 @@ class _DayCardState extends ConsumerState<_DayCard> {
         filename: 'paedia-day-${widget.day.dayNumber}.pdf',
       );
       await AppAnalytics.logPdfExport(dayNumber: widget.day.dayNumber);
-    } catch (_) {
+    } catch (e, st) {
+      await reportUserFacingError(e, st, context: 'reflections_pdf_export');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(

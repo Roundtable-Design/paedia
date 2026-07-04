@@ -20,10 +20,13 @@ jobs:
         run: flutter pub get
 
       - name: Check formatting
-        run: dart format --set-exit-if-changed .
+        run: make format
 
       - name: Analyze
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+        run: make analyze
 
       - name: Test
-        run: flutter test
+        run: make test
+
+      - name: Integration tests
+        run: make integration-test

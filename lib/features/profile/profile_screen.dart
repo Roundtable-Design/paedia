@@ -19,6 +19,7 @@ import '/data/repositories/user_repository.dart';
 import '/features/reflections/reflections_providers.dart';
 import '/popups/delete_account/delete_account_widget.dart';
 import '/popups/select_gender/select_gender_widget.dart';
+import '/core/monitoring/report_error.dart';
 import '/shared/utils/user_error_message.dart';
 import '/shared/widgets/content_skeleton.dart';
 import '/shared/widgets/empty_state.dart';
@@ -293,7 +294,8 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
               );
       }
       if (mounted) _markSaved(field);
-    } catch (_) {
+    } catch (e, st) {
+      await reportUserFacingError(e, st, context: 'profile_save_$field');
       if (mounted) {
         setState(() {
           switch (field) {
@@ -388,7 +390,8 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
           const SnackBar(content: Text('Profile photo updated')),
         );
       }
-    } catch (e) {
+    } catch (e, st) {
+      await reportUserFacingError(e, st, context: 'profile_photo_upload');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(userFriendlyError(e))),
@@ -416,7 +419,8 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
           ),
         );
       }
-    } catch (e) {
+    } catch (e, st) {
+      await reportUserFacingError(e, st, context: 'profile_social_photo');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(userFriendlyError(e))),
@@ -552,7 +556,8 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
         );
         setState(() {});
       }
-    } catch (e) {
+    } catch (e, st) {
+      await reportUserFacingError(e, st, context: 'profile_link_email');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(userFriendlyError(e))),
@@ -865,6 +870,15 @@ class _ExperimentalFeaturesSection extends ConsumerWidget {
               'Show an image at the top of each daily reflection. CMS uploads appear when available.'),
           value: settings.dayIllustrations,
           onChanged: settings.enabled ? notifier.setDayIllustrations : null,
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Scripture memorization'),
+          subtitle: const Text(
+              'Memorize the Sermon on the Mount with daily sessions, drills, and audio practice.'),
+          value: settings.scriptureMemorization,
+          onChanged:
+              settings.enabled ? notifier.setScriptureMemorization : null,
         ),
       ],
     );
