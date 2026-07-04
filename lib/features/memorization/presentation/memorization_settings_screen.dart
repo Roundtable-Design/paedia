@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '/auth/firebase_auth/auth_util.dart';
+import 'package:paedia/features/memorization/data/bible_books.dart';
 import 'package:paedia/features/memorization/data/memorization_models.dart';
 import 'package:paedia/features/memorization/domain/recitation_grade.dart';
+import 'package:paedia/features/memorization/domain/scripture_ref.dart';
 import 'package:paedia/features/memorization/domain/session_composer.dart';
 import 'package:paedia/features/memorization/presentation/memorization_providers.dart';
 import 'package:paedia/shared/layout/readable_content_width.dart';
@@ -24,30 +26,107 @@ class MemorizationSettingsScreen extends ConsumerStatefulWidget {
 class _MemorizationSettingsScreenState
     extends ConsumerState<MemorizationSettingsScreen> {
   List<PassageCatalogEntry>? _catalog;
+  List<BibleBook>? _books;
   var _loading = true;
+  var _savingCustom = false;
+
+  BibleBook? _customBook;
+  var _customChapter = 1;
+  var _customVerseStart = 1;
+  var _customVerseEnd = 1;
 
   @override
   void initState() {
     super.initState();
-    _loadCatalog();
+    _load();
   }
 
-  Future<void> _loadCatalog() async {
+  Future<void> _load() async {
     final catalog = await loadPassageCatalog();
+    final books = await loadBibleBooks();
     if (!mounted) return;
     setState(() {
       _catalog = catalog;
+      _books = books;
       _loading = false;
+      _customBook ??= books.firstWhere((b) => b.id == 'matthew');
     });
   }
 
   Future<void> _save(UserMemorizationProgress progress) async {
     await ref.read(memorizationRepositoryProvider).saveProgress(progress);
+    ref.invalidate(memorizationPassageProvider);
+    ref.invalidate(todayMemorizationSessionProvider);
+  }
+
+  Future<void> _selectPassage(
+    UserMemorizationProgress progress,
+    PassageCatalogEntry entry,
+  ) async {
+    if (entry.id == 'custom') {
+      await _save(progress.copyWith(selectedPassageId: 'custom'));
+      return;
+    }
+
+    final startRef = entry.source == PassageSourceType.bibleApi
+        ? '${entry.bookName} ${entry.chapter}:${entry.verseStart}'
+        : 'Matthew 5:1';
+
+    await _save(
+      progress.copyWith(
+        selectedPassageId: entry.id,
+        customPassageSpec: null,
+        currentVerseReference: startRef,
+        chunkProgress: {},
+      ),
+    );
+  }
+
+  Future<void> _applyCustomPassage(UserMemorizationProgress progress) async {
+    final book = _customBook;
+    if (book == null) return;
+    setState(() => _savingCustom = true);
+    final spec = CustomPassageSpec(
+      bookId: book.id,
+      bookName: book.name,
+      chapter: _customChapter,
+      verseStart: _customVerseStart,
+      verseEnd: _customVerseEnd,
+    );
+    await _save(
+      progress.copyWith(
+        selectedPassageId: 'custom',
+        customPassageSpec: spec,
+        currentVerseReference: spec.startVerseReference,
+        chunkProgress: {},
+      ),
+    );
+    if (mounted) setState(() => _savingCustom = false);
+  }
+
+  Future<void> _markThroughVerse(
+    UserMemorizationProgress progress,
+    MemorizationPassage passage,
+    String throughVerse,
+  ) async {
+    final repo = ref.read(memorizationRepositoryProvider);
+    await repo.markMemorizedThroughVerse(
+      uid: progress.uid,
+      passage: passage,
+      throughVerseReference: throughVerse,
+    );
+    ref.invalidate(memorizationPassageProvider);
+    ref.invalidate(todayMemorizationSessionProvider);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Marked through $throughVerse as memorized')),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final progress = ref.watch(memorizationProgressProvider).value;
+    final passageAsync = ref.watch(memorizationPassageProvider);
     final uid = currentUserUid;
 
     return Scaffold(
@@ -64,10 +143,8 @@ class _MemorizationSettingsScreenState
               padding: const EdgeInsets.all(16),
               child: ListView(
                 children: [
-                  Text(
-                    'Passage',
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
+                  Text('Passage',
+                      style: Theme.of(context).textTheme.titleSmall),
                   const SizedBox(height: 8),
                   ...?_catalog?.map((entry) {
                     return RadioListTile<String>(
@@ -75,24 +152,120 @@ class _MemorizationSettingsScreenState
                       subtitle: Text(entry.subtitle),
                       value: entry.id,
                       groupValue: progress.selectedPassageId,
-                      onChanged: entry.available && uid.isNotEmpty
-                          ? (id) {
-                              if (id == null) return;
-                              _save(progress.copyWith(selectedPassageId: id));
-                            }
-                          : null,
+                      onChanged: uid.isEmpty
+                          ? null
+                          : (_) => _selectPassage(progress, entry),
                     );
                   }),
+                  if (progress.selectedPassageId == 'custom') ...[
+                    const SizedBox(height: 8),
+                    _CustomPassageForm(
+                      books: _books ?? [],
+                      book: _customBook,
+                      chapter: _customChapter,
+                      verseStart: _customVerseStart,
+                      verseEnd: _customVerseEnd,
+                      saving: _savingCustom,
+                      onBookChanged: (b) => setState(() {
+                        _customBook = b;
+                        _customChapter = 1;
+                      }),
+                      onChapterChanged: (c) =>
+                          setState(() => _customChapter = c),
+                      onVerseStartChanged: (v) =>
+                          setState(() => _customVerseStart = v),
+                      onVerseEndChanged: (v) =>
+                          setState(() => _customVerseEnd = v),
+                      onApply: uid.isEmpty
+                          ? null
+                          : () => _applyCustomPassage(progress),
+                    ),
+                  ],
+                  passageAsync.when(
+                    loading: () => const Padding(
+                      padding: EdgeInsets.all(16),
+                      child: LinearProgressIndicator(),
+                    ),
+                    error: (e, _) => Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Text('Could not load passage: $e'),
+                    ),
+                    data: (passage) {
+                      final verses =
+                          orderedVerseReferencesFromChunks(passage.chunks);
+                      if (verses.isEmpty) return const SizedBox.shrink();
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Divider(height: 32),
+                          Text(
+                            'Where to start',
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Skip verses you already know. New sessions begin at this verse.',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                          const SizedBox(height: 8),
+                          DropdownMenu<String>(
+                            initialSelection: verses.contains(
+                              progress.currentVerseReference,
+                            )
+                                ? progress.currentVerseReference
+                                : verses.first,
+                            dropdownMenuEntries: [
+                              for (final v in verses)
+                                DropdownMenuEntry(value: v, label: v),
+                            ],
+                            onSelected: uid.isEmpty
+                                ? null
+                                : (v) {
+                                    if (v == null) return;
+                                    _save(progress.copyWith(
+                                      currentVerseReference: v,
+                                    ));
+                                  },
+                          ),
+                          const SizedBox(height: 16),
+                          Text(
+                            'Already memorized',
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Mark everything through a verse as done and jump to the next.',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                          const SizedBox(height: 8),
+                          _MarkThroughVerseButton(
+                            verses: verses,
+                            enabled: uid.isNotEmpty,
+                            onMark: (through) => _markThroughVerse(
+                              progress,
+                              passage,
+                              through,
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
                   const Divider(height: 32),
                   Text(
                     'Learning pace',
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'How many new verses to introduce per session.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
                   const SizedBox(height: 8),
                   SegmentedButton<int>(
                     segments: const [
-                      ButtonSegment(value: 1, label: Text('1 verse/day')),
-                      ButtonSegment(value: 2, label: Text('2 verses/day')),
+                      ButtonSegment(value: 1, label: Text('1 verse/session')),
+                      ButtonSegment(value: 2, label: Text('2 verses/session')),
                     ],
                     selected: {progress.learningPaceVersesPerDay.clamp(1, 2)},
                     onSelectionChanged: uid.isEmpty
@@ -157,5 +330,176 @@ class _MemorizationSettingsScreenState
       GradingMode.hybrid => 'Local first, AI for borderline (recommended)',
       GradingMode.ai => 'Always use AI grading',
     };
+  }
+}
+
+class _CustomPassageForm extends StatelessWidget {
+  const _CustomPassageForm({
+    required this.books,
+    required this.book,
+    required this.chapter,
+    required this.verseStart,
+    required this.verseEnd,
+    required this.saving,
+    this.onBookChanged,
+    this.onChapterChanged,
+    this.onVerseStartChanged,
+    this.onVerseEndChanged,
+    this.onApply,
+  });
+
+  final List<BibleBook> books;
+  final BibleBook? book;
+  final int chapter;
+  final int verseStart;
+  final int verseEnd;
+  final bool saving;
+  final ValueChanged<BibleBook>? onBookChanged;
+  final ValueChanged<int>? onChapterChanged;
+  final ValueChanged<int>? onVerseStartChanged;
+  final ValueChanged<int>? onVerseEndChanged;
+  final VoidCallback? onApply;
+
+  @override
+  Widget build(BuildContext context) {
+    final maxChapter = book?.chapters ?? 1;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DropdownMenu<BibleBook>(
+              label: const Text('Book'),
+              initialSelection: book,
+              dropdownMenuEntries: [
+                for (final b in books)
+                  DropdownMenuEntry(value: b, label: b.name),
+              ],
+              onSelected: onBookChanged == null
+                  ? null
+                  : (b) {
+                      if (b != null) onBookChanged!(b);
+                    },
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    initialValue: '$chapter',
+                    decoration: const InputDecoration(
+                      labelText: 'Chapter',
+                      border: OutlineInputBorder(),
+                    ),
+                    keyboardType: TextInputType.number,
+                    onChanged: (v) {
+                      final n = int.tryParse(v);
+                      if (n != null && n >= 1 && n <= maxChapter) {
+                        onChapterChanged?.call(n);
+                      }
+                    },
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextFormField(
+                    initialValue: '$verseStart',
+                    decoration: const InputDecoration(
+                      labelText: 'From verse',
+                      border: OutlineInputBorder(),
+                    ),
+                    keyboardType: TextInputType.number,
+                    onChanged: (v) {
+                      final n = int.tryParse(v);
+                      if (n != null && n >= 1) onVerseStartChanged?.call(n);
+                    },
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextFormField(
+                    initialValue: '$verseEnd',
+                    decoration: const InputDecoration(
+                      labelText: 'To verse',
+                      border: OutlineInputBorder(),
+                    ),
+                    keyboardType: TextInputType.number,
+                    onChanged: (v) {
+                      final n = int.tryParse(v);
+                      if (n != null && n >= 1) onVerseEndChanged?.call(n);
+                    },
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: saving ? null : onApply,
+              child: saving
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Load passage'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MarkThroughVerseButton extends StatefulWidget {
+  const _MarkThroughVerseButton({
+    required this.verses,
+    required this.onMark,
+    this.enabled = true,
+  });
+
+  final List<String> verses;
+  final Future<void> Function(String throughVerse) onMark;
+  final bool enabled;
+
+  @override
+  State<_MarkThroughVerseButton> createState() =>
+      _MarkThroughVerseButtonState();
+}
+
+class _MarkThroughVerseButtonState extends State<_MarkThroughVerseButton> {
+  late String _selected;
+
+  @override
+  void initState() {
+    super.initState();
+    _selected = widget.verses.first;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: DropdownMenu<String>(
+            initialSelection: _selected,
+            dropdownMenuEntries: [
+              for (final v in widget.verses)
+                DropdownMenuEntry(value: v, label: v),
+            ],
+            onSelected: widget.enabled
+                ? (v) {
+                    if (v != null) setState(() => _selected = v);
+                  }
+                : null,
+          ),
+        ),
+        const SizedBox(width: 8),
+        FilledButton.tonal(
+          onPressed: widget.enabled ? () => widget.onMark(_selected) : null,
+          child: const Text('Mark known'),
+        ),
+      ],
+    );
   }
 }

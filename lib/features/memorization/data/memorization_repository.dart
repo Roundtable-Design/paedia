@@ -3,25 +3,33 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:paedia/features/memorization/data/bible_books.dart';
 import 'package:paedia/features/memorization/data/memorization_models.dart';
 import 'package:paedia/features/memorization/domain/mastery_gating.dart';
 import 'package:paedia/features/memorization/domain/memory_health.dart';
 import 'package:paedia/features/memorization/domain/recitation_grade.dart';
+import 'package:paedia/features/memorization/domain/scripture_ref.dart';
 import 'package:paedia/features/memorization/domain/session_composer.dart';
 import 'package:paedia/features/memorization/domain/srs_scheduler.dart';
 import 'package:paedia/features/memorization/domain/streak_calculator.dart';
+import 'package:paedia/features/memorization/services/bible_api_service.dart';
 
 /// Persistence and session orchestration for scripture memorization.
 class MemorizationRepository {
   MemorizationRepository({
     SharedPreferences? prefs,
     MemorizationPassage? passage,
+    BibleApiService? bibleApi,
   })  : _prefs = prefs,
-        _passage = passage;
+        _passage = passage,
+        _injectedPassage = passage != null,
+        _bibleApi = bibleApi ?? BibleApiService();
 
   SharedPreferences? _prefs;
   MemorizationPassage? _passage;
-  String? _loadedPassageId;
+  final bool _injectedPassage;
+  String? _loadedCacheKey;
+  final BibleApiService _bibleApi;
   final _progressControllers =
       <String, StreamController<UserMemorizationProgress>>{};
 
@@ -30,31 +38,82 @@ class MemorizationRepository {
   Future<SharedPreferences> get _preferences async =>
       _prefs ??= await SharedPreferences.getInstance();
 
+  void _invalidatePassageCache() {
+    _passage = null;
+    _loadedCacheKey = null;
+  }
+
+  String _passageCacheKey(UserMemorizationProgress progress) {
+    final custom = progress.customPassageSpec;
+    if (progress.selectedPassageId == 'custom' && custom != null) {
+      return 'custom_${custom.bookId}_${custom.chapter}_${custom.verseStart}_${custom.verseEnd}';
+    }
+    return progress.selectedPassageId;
+  }
+
   Future<MemorizationPassage> loadPassage() async {
     if (_passage != null) return _passage!;
     return loadPassageForUser('');
   }
 
   Future<MemorizationPassage> loadPassageForUser(String uid) async {
+    if (_injectedPassage && _passage != null) return _passage!;
+
     final progress = uid.isEmpty
         ? const UserMemorizationProgress(uid: '')
         : await getProgress(uid);
-    if (_passage != null &&
-        (_loadedPassageId == null ||
-            _loadedPassageId == progress.selectedPassageId)) {
-      _loadedPassageId ??= progress.selectedPassageId;
+
+    if (_passage != null && _loadedCacheKey == _passageCacheKey(progress)) {
       return _passage!;
     }
+
+    if (_passage != null && uid.isEmpty) {
+      return _passage!;
+    }
+
     final catalog = await loadPassageCatalog();
     final entry = catalog.firstWhere(
       (e) => e.id == progress.selectedPassageId,
       orElse: () => catalog.first,
     );
-    _loadedPassageId = progress.selectedPassageId;
-    _passage = await loadMemorizationPassageFromAssets(
-      assetPath: entry.assetPath,
-    );
+
+    _passage = await _loadPassageEntry(entry, progress);
+    _loadedCacheKey = _passageCacheKey(progress);
     return _passage!;
+  }
+
+  Future<MemorizationPassage> _loadPassageEntry(
+    PassageCatalogEntry entry,
+    UserMemorizationProgress progress,
+  ) async {
+    switch (entry.source) {
+      case PassageSourceType.asset:
+        return loadMemorizationPassageFromAssets(
+          assetPath: entry.assetPath ?? _fixtureAssetPath,
+        );
+      case PassageSourceType.bibleApi:
+        return _bibleApi.fetchPassage(
+          passageId: entry.id,
+          bookApiName: entry.bookId!,
+          bookDisplayName: entry.bookName!,
+          chapter: entry.chapter!,
+          verseStart: entry.verseStart!,
+          verseEnd: entry.verseEnd!,
+        );
+      case PassageSourceType.custom:
+        final spec = progress.customPassageSpec;
+        if (spec == null) {
+          throw StateError('Custom passage selected but no range configured');
+        }
+        return _bibleApi.fetchPassage(
+          passageId: spec.passageId,
+          bookApiName: spec.bookId,
+          bookDisplayName: spec.bookName,
+          chapter: spec.chapter,
+          verseStart: spec.verseStart,
+          verseEnd: spec.verseEnd,
+        );
+    }
   }
 
   Stream<UserMemorizationProgress> watchProgress(String uid) {
@@ -81,6 +140,9 @@ class MemorizationRepository {
       _progressKey(progress.uid),
       jsonEncode(_encodeProgress(progress)),
     );
+    if (!_injectedPassage) {
+      _invalidatePassageCache();
+    }
     final controller = _progressControllers[progress.uid];
     if (controller != null && !controller.isClosed) {
       controller.add(progress);
@@ -102,19 +164,84 @@ class MemorizationRepository {
         .where((e) => e.value.introducedDate != null)
         .map((e) => e.key)
         .toSet();
-    final newChunkIds = passage.chunks
+
+    final startVerse = progress.currentVerseReference;
+    final candidateNewIds = passage.chunks
+        .where(
+          (c) =>
+              isVerseAtOrAfter(c.verseReference, startVerse) &&
+              !introducedIds.contains(c.id),
+        )
         .map((c) => c.id)
-        .where((id) => !introducedIds.contains(id))
         .toList();
+
+    final verseCount = newVersesForPace(
+        progress.learningPaceVersesPerDay, progress.sessionPreset);
+    final selectedNewIds = selectChunkIdsForVerseCount(
+      passageChunks: passage.chunks,
+      candidateNewChunkIds: candidateNewIds,
+      verseCount: verseCount,
+    );
 
     return composeSession(
       preset: progress.sessionPreset,
       dueReviewChunkIds: dueReviews,
-      newChunkIds: newChunkIds,
+      newChunkIds: selectedNewIds,
       currentVerseReference: progress.currentVerseReference,
-      learningPaceVersesPerDay: progress.learningPaceVersesPerDay,
       now: now,
     );
+  }
+
+  /// Marks all chunks through [throughVerseReference] as already memorized.
+  Future<UserMemorizationProgress> markMemorizedThroughVerse({
+    required String uid,
+    required MemorizationPassage passage,
+    required String throughVerseReference,
+    bool advanceStartToNext = true,
+  }) async {
+    final progress = await getProgress(uid);
+    final now = DateTime.now();
+    final chunkMap = Map<String, ChunkProgress>.from(progress.chunkProgress);
+
+    for (final chunk in passage.chunks) {
+      if (!isVerseAtOrBefore(chunk.verseReference, throughVerseReference)) {
+        continue;
+      }
+      chunkMap[chunk.id] = ChunkProgress(
+        chunkId: chunk.id,
+        masteryLevel: 5,
+        introducedDate: now,
+        srs: const SrsState(intervalDays: 30, reviewCount: 5),
+      );
+    }
+
+    var nextStart = progress.currentVerseReference;
+    if (advanceStartToNext) {
+      final verses = orderedVerseReferencesFromChunks(passage.chunks);
+      final throughIndex = verses.indexOf(throughVerseReference);
+      if (throughIndex >= 0 && throughIndex + 1 < verses.length) {
+        nextStart = verses[throughIndex + 1];
+      } else {
+        nextStart = throughVerseReference;
+      }
+    }
+
+    final updated = progress.copyWith(
+      chunkProgress: chunkMap,
+      currentVerseReference: nextStart,
+    );
+    await saveProgress(updated);
+    return updated;
+  }
+
+  Future<UserMemorizationProgress> setStartVerse({
+    required String uid,
+    required String verseReference,
+  }) async {
+    final progress = await getProgress(uid);
+    final updated = progress.copyWith(currentVerseReference: verseReference);
+    await saveProgress(updated);
+    return updated;
   }
 
   Future<UserMemorizationProgress> completeSession({
@@ -123,6 +250,7 @@ class MemorizationRepository {
     required List<String> practicedChunkIds,
   }) async {
     final progress = await getProgress(uid);
+    final passage = await loadPassageForUser(uid);
     final now = DateTime.now();
     var updated = progress.copyWith(
       streak: updateStreak(progress.streak, now, duration),
@@ -136,6 +264,17 @@ class MemorizationRepository {
         introducedDate: existing.introducedDate ?? now,
       );
     }
+
+    final lastId = practicedChunkIds.isEmpty ? null : practicedChunkIds.last;
+    final lastChunk = lastId != null ? passage.chunkById(lastId) : null;
+    if (lastChunk != null) {
+      final verses = orderedVerseReferencesFromChunks(passage.chunks);
+      final idx = verses.indexOf(lastChunk.verseReference);
+      if (idx >= 0 && idx + 1 < verses.length) {
+        updated = updated.copyWith(currentVerseReference: verses[idx + 1]);
+      }
+    }
+
     updated = updated.copyWith(chunkProgress: chunkMap);
     await saveProgress(updated);
     return updated;
@@ -188,6 +327,7 @@ class MemorizationRepository {
     return {
       'selectedPassageId': progress.selectedPassageId,
       'currentVerseReference': progress.currentVerseReference,
+      'customPassageSpec': progress.customPassageSpec?.toJson(),
       'learningPaceVersesPerDay': progress.learningPaceVersesPerDay,
       'sessionPreset': progress.sessionPreset.name,
       'gradingMode': progress.gradingMode.name,
@@ -218,6 +358,7 @@ class MemorizationRepository {
     final json = jsonDecode(raw) as Map<String, dynamic>;
     final streakJson = json['streak'] as Map<String, dynamic>? ?? {};
     final chunkJson = json['chunkProgress'] as Map<String, dynamic>? ?? {};
+    final customJson = json['customPassageSpec'] as Map<String, dynamic>?;
 
     final chunkProgress = <String, ChunkProgress>{};
     for (final entry in chunkJson.entries) {
@@ -245,10 +386,11 @@ class MemorizationRepository {
 
     return UserMemorizationProgress(
       uid: uid,
-      selectedPassageId:
-          json['selectedPassageId'] as String? ?? 'sermon-on-the-mount',
+      selectedPassageId: json['selectedPassageId'] as String? ?? 'matthew-5',
       currentVerseReference:
           json['currentVerseReference'] as String? ?? 'Matthew 5:1',
+      customPassageSpec:
+          customJson != null ? CustomPassageSpec.fromJson(customJson) : null,
       learningPaceVersesPerDay: json['learningPaceVersesPerDay'] as int? ?? 1,
       sessionPreset: SessionPreset.values.byName(
         json['sessionPreset'] as String? ?? SessionPreset.standard.name,
@@ -269,3 +411,5 @@ class MemorizationRepository {
     );
   }
 }
+
+const _fixtureAssetPath = 'assets/jsons/sotm_chunks_fixture.json';

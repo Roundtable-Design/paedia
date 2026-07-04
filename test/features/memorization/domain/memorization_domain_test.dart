@@ -51,9 +51,9 @@ void main() {
     });
   });
 
-  group('newChunksForPace', () {
+  group('newVersesForPace', () {
     test('deep adds extra slot', () {
-      expect(newChunksForPace(1, SessionPreset.deep), 2);
+      expect(newVersesForPace(1, SessionPreset.deep), 2);
     });
   });
 

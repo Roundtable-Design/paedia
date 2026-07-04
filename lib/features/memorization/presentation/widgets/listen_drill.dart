@@ -27,7 +27,11 @@ class _ListenDrillState extends State<ListenDrill> {
 
   Future<void> _play() async {
     setState(() => _speaking = true);
-    await widget.tts.speak(widget.chunk.audioText);
+    try {
+      await widget.tts.speak(widget.chunk.audioText);
+    } catch (_) {
+      // Allow continuing even if TTS fails (e.g. browser blocked).
+    }
     if (!mounted) return;
     setState(() {
       _speaking = false;

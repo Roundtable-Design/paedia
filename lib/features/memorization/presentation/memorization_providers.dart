@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '/auth/firebase_auth/auth_util.dart';
@@ -47,7 +46,6 @@ final memorizationHealthProvider = FutureProvider<double>((ref) async {
 });
 
 final memorizationTtsProvider = Provider<MemorizationTts>((ref) {
-  if (kIsWeb) return NoopMemorizationTts();
   return FlutterMemorizationTts();
 });
 

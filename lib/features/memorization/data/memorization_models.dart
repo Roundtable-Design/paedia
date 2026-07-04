@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 
+import 'package:paedia/features/memorization/data/bible_books.dart';
 import 'package:paedia/features/memorization/domain/recitation_grade.dart';
 import 'package:paedia/features/memorization/domain/session_composer.dart';
 import 'package:paedia/features/memorization/domain/srs_scheduler.dart';
@@ -117,22 +118,38 @@ class ChunkProgress {
   }
 }
 
+/// How a catalog passage is loaded.
+enum PassageSourceType { asset, bibleApi, custom }
+
 /// Catalog entry for a memorizable passage.
 class PassageCatalogEntry {
   const PassageCatalogEntry({
     required this.id,
     required this.title,
     required this.subtitle,
-    required this.assetPath,
-    required this.available,
+    required this.source,
+    this.assetPath,
+    this.bookId,
+    this.bookName,
+    this.chapter,
+    this.verseStart,
+    this.verseEnd,
+    this.available = true,
   });
 
   factory PassageCatalogEntry.fromJson(Map<String, dynamic> json) {
+    final sourceName = json['source'] as String? ?? 'asset';
     return PassageCatalogEntry(
       id: json['id'] as String,
       title: json['title'] as String,
       subtitle: json['subtitle'] as String? ?? '',
-      assetPath: json['assetPath'] as String,
+      source: PassageSourceType.values.byName(sourceName),
+      assetPath: json['assetPath'] as String?,
+      bookId: json['bookId'] as String?,
+      bookName: json['bookName'] as String?,
+      chapter: json['chapter'] as int?,
+      verseStart: json['verseStart'] as int?,
+      verseEnd: json['verseEnd'] as int?,
       available: json['available'] as bool? ?? true,
     );
   }
@@ -140,7 +157,13 @@ class PassageCatalogEntry {
   final String id;
   final String title;
   final String subtitle;
-  final String assetPath;
+  final PassageSourceType source;
+  final String? assetPath;
+  final String? bookId;
+  final String? bookName;
+  final int? chapter;
+  final int? verseStart;
+  final int? verseEnd;
   final bool available;
 }
 
@@ -148,8 +171,9 @@ class PassageCatalogEntry {
 class UserMemorizationProgress {
   const UserMemorizationProgress({
     required this.uid,
-    this.selectedPassageId = 'sermon-on-the-mount',
+    this.selectedPassageId = 'matthew-5',
     this.currentVerseReference = 'Matthew 5:1',
+    this.customPassageSpec,
     this.learningPaceVersesPerDay = 1,
     this.streak = const StreakState(),
     this.chunkProgress = const {},
@@ -161,6 +185,7 @@ class UserMemorizationProgress {
   final String uid;
   final String selectedPassageId;
   final String currentVerseReference;
+  final CustomPassageSpec? customPassageSpec;
   final int learningPaceVersesPerDay;
   final StreakState streak;
   final Map<String, ChunkProgress> chunkProgress;
@@ -171,6 +196,7 @@ class UserMemorizationProgress {
   UserMemorizationProgress copyWith({
     String? selectedPassageId,
     String? currentVerseReference,
+    CustomPassageSpec? customPassageSpec,
     int? learningPaceVersesPerDay,
     StreakState? streak,
     Map<String, ChunkProgress>? chunkProgress,
@@ -183,6 +209,7 @@ class UserMemorizationProgress {
       selectedPassageId: selectedPassageId ?? this.selectedPassageId,
       currentVerseReference:
           currentVerseReference ?? this.currentVerseReference,
+      customPassageSpec: customPassageSpec ?? this.customPassageSpec,
       learningPaceVersesPerDay:
           learningPaceVersesPerDay ?? this.learningPaceVersesPerDay,
       streak: streak ?? this.streak,
