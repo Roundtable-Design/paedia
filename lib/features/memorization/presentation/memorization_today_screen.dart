@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '/auth/firebase_auth/auth_util.dart';
 import 'package:paedia/features/memorization/data/memorization_models.dart';
+import 'package:paedia/features/memorization/domain/recitation_grade.dart';
 import 'package:paedia/features/memorization/domain/session_composer.dart';
 import 'package:paedia/features/memorization/presentation/memorization_providers.dart';
-import 'package:paedia/features/memorization/presentation/widgets/tap_to_reveal_drill.dart';
+import 'package:paedia/features/memorization/presentation/widgets/chunk_session_flow.dart';
 
 /// Home screen for the scripture memorization module (FR-7.1).
 class MemorizationTodayScreen extends ConsumerStatefulWidget {
@@ -65,6 +67,14 @@ class _MemorizationTodayScreenState
     setState(() => _chunkIndex++);
   }
 
+  List<MemorizationChunk> _chainChunks(
+    MemorizationPassage passage,
+    ComposedSession session,
+  ) {
+    final ids = session.chunks.map((c) => c.chunkId).toSet();
+    return passage.chunks.where((c) => ids.contains(c.id)).toList();
+  }
+
   @override
   Widget build(BuildContext context) {
     final passageAsync = ref.watch(memorizationPassageProvider);
@@ -76,6 +86,21 @@ class _MemorizationTodayScreenState
       appBar: AppBar(
         title: const Text('Memorize'),
         actions: [
+          IconButton(
+            tooltip: 'Settings',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () => context.push('/memorize/settings'),
+          ),
+          IconButton(
+            tooltip: 'Memory heatmap',
+            icon: const Icon(Icons.grid_view),
+            onPressed: () => context.push('/memorize/heatmap'),
+          ),
+          IconButton(
+            tooltip: 'Earbud mode',
+            icon: const Icon(Icons.headphones),
+            onPressed: () => context.push('/memorize/earbud'),
+          ),
           IconButton(
             tooltip: 'Copyright',
             icon: const Icon(Icons.info_outline),
@@ -109,32 +134,26 @@ class _MemorizationTodayScreenState
             if (chunk == null) {
               return const Center(child: Text('Chunk not found'));
             }
-            return ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                Text(
-                  'Chunk ${_chunkIndex + 1} of ${_activeSession!.chunks.length}',
-                  style: theme.textTheme.labelLarge,
-                ),
-                const SizedBox(height: 12),
-                TapToRevealDrill(
-                  chunk: chunk,
-                  onComplete: () => _onChunkComplete(chunk.id),
-                ),
-                if (_activeSession!.includesCumulativeChain &&
-                    _chunkIndex == _activeSession!.chunks.length - 1) ...[
-                  const SizedBox(height: 16),
-                  Card(
-                    child: ListTile(
-                      leading: const Icon(Icons.link),
-                      title: const Text('Cumulative chain'),
-                      subtitle: Text(
-                        'Recite Matthew 5:1 through ${_activeSession!.currentVerseReference}',
-                      ),
-                    ),
-                  ),
-                ],
-              ],
+            final progress = progressAsync.value;
+            final mastery =
+                progress?.chunkProgress[chunk.id]?.masteryLevel ?? 0;
+            final uid = currentUserUid;
+            final isLastChunk =
+                _chunkIndex == _activeSession!.chunks.length - 1;
+
+            return ChunkSessionFlow(
+              chunk: chunk,
+              isReview: sessionChunk.isReview,
+              masteryLevel: mastery,
+              gradingMode: progress?.gradingMode ?? GradingMode.hybrid,
+              uid: uid,
+              chunkIndex: _chunkIndex,
+              chunkCount: _activeSession!.chunks.length,
+              showCumulativeChain:
+                  _activeSession!.includesCumulativeChain && isLastChunk,
+              chainChunks: _chainChunks(passage, _activeSession!),
+              throughReference: _activeSession!.currentVerseReference,
+              onChunkComplete: () => _onChunkComplete(chunk.id),
             );
           }
 

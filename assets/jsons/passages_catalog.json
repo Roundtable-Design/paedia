@@ -1,0 +1,11 @@
+{
+  "passages": [
+    {
+      "id": "sermon-on-the-mount",
+      "title": "Sermon on the Mount",
+      "subtitle": "Matthew 5–7 (fixture)",
+      "assetPath": "assets/jsons/sotm_chunks_fixture.json",
+      "available": true
+    }
+  ]
+}

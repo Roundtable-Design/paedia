@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:paedia/features/memorization/data/memorization_models.dart';
 import 'package:paedia/features/memorization/domain/mastery_gating.dart';
 import 'package:paedia/features/memorization/domain/memory_health.dart';
+import 'package:paedia/features/memorization/domain/recitation_grade.dart';
 import 'package:paedia/features/memorization/domain/session_composer.dart';
 import 'package:paedia/features/memorization/domain/srs_scheduler.dart';
 import 'package:paedia/features/memorization/domain/streak_calculator.dart';
@@ -20,6 +21,7 @@ class MemorizationRepository {
 
   SharedPreferences? _prefs;
   MemorizationPassage? _passage;
+  String? _loadedPassageId;
   final _progressControllers =
       <String, StreamController<UserMemorizationProgress>>{};
 
@@ -29,7 +31,29 @@ class MemorizationRepository {
       _prefs ??= await SharedPreferences.getInstance();
 
   Future<MemorizationPassage> loadPassage() async {
-    _passage ??= await loadMemorizationPassageFromAssets();
+    if (_passage != null) return _passage!;
+    return loadPassageForUser('');
+  }
+
+  Future<MemorizationPassage> loadPassageForUser(String uid) async {
+    final progress = uid.isEmpty
+        ? const UserMemorizationProgress(uid: '')
+        : await getProgress(uid);
+    if (_passage != null &&
+        (_loadedPassageId == null ||
+            _loadedPassageId == progress.selectedPassageId)) {
+      _loadedPassageId ??= progress.selectedPassageId;
+      return _passage!;
+    }
+    final catalog = await loadPassageCatalog();
+    final entry = catalog.firstWhere(
+      (e) => e.id == progress.selectedPassageId,
+      orElse: () => catalog.first,
+    );
+    _loadedPassageId = progress.selectedPassageId;
+    _passage = await loadMemorizationPassageFromAssets(
+      assetPath: entry.assetPath,
+    );
     return _passage!;
   }
 
@@ -64,7 +88,7 @@ class MemorizationRepository {
   }
 
   Future<ComposedSession> composeTodaySession(String uid) async {
-    final passage = await loadPassage();
+    final passage = await loadPassageForUser(uid);
     final progress = await getProgress(uid);
     final now = DateTime.now();
 
@@ -88,6 +112,7 @@ class MemorizationRepository {
       dueReviewChunkIds: dueReviews,
       newChunkIds: newChunkIds,
       currentVerseReference: progress.currentVerseReference,
+      learningPaceVersesPerDay: progress.learningPaceVersesPerDay,
       now: now,
     );
   }
@@ -161,9 +186,11 @@ class MemorizationRepository {
 
   Map<String, dynamic> _encodeProgress(UserMemorizationProgress progress) {
     return {
+      'selectedPassageId': progress.selectedPassageId,
       'currentVerseReference': progress.currentVerseReference,
       'learningPaceVersesPerDay': progress.learningPaceVersesPerDay,
       'sessionPreset': progress.sessionPreset.name,
+      'gradingMode': progress.gradingMode.name,
       'onboardingComplete': progress.onboardingComplete,
       'streak': {
         'current': progress.streak.current,
@@ -218,11 +245,16 @@ class MemorizationRepository {
 
     return UserMemorizationProgress(
       uid: uid,
+      selectedPassageId:
+          json['selectedPassageId'] as String? ?? 'sermon-on-the-mount',
       currentVerseReference:
           json['currentVerseReference'] as String? ?? 'Matthew 5:1',
       learningPaceVersesPerDay: json['learningPaceVersesPerDay'] as int? ?? 1,
       sessionPreset: SessionPreset.values.byName(
         json['sessionPreset'] as String? ?? SessionPreset.standard.name,
+      ),
+      gradingMode: GradingMode.values.byName(
+        json['gradingMode'] as String? ?? GradingMode.hybrid.name,
       ),
       onboardingComplete: json['onboardingComplete'] as bool? ?? false,
       streak: StreakState(

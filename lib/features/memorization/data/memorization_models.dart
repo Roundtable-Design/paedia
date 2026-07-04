@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 
+import 'package:paedia/features/memorization/domain/recitation_grade.dart';
 import 'package:paedia/features/memorization/domain/session_composer.dart';
 import 'package:paedia/features/memorization/domain/srs_scheduler.dart';
 import 'package:paedia/features/memorization/domain/streak_calculator.dart';
@@ -116,36 +117,70 @@ class ChunkProgress {
   }
 }
 
+/// Catalog entry for a memorizable passage.
+class PassageCatalogEntry {
+  const PassageCatalogEntry({
+    required this.id,
+    required this.title,
+    required this.subtitle,
+    required this.assetPath,
+    required this.available,
+  });
+
+  factory PassageCatalogEntry.fromJson(Map<String, dynamic> json) {
+    return PassageCatalogEntry(
+      id: json['id'] as String,
+      title: json['title'] as String,
+      subtitle: json['subtitle'] as String? ?? '',
+      assetPath: json['assetPath'] as String,
+      available: json['available'] as bool? ?? true,
+    );
+  }
+
+  final String id;
+  final String title;
+  final String subtitle;
+  final String assetPath;
+  final bool available;
+}
+
 /// Aggregate user progress for a passage.
 class UserMemorizationProgress {
   const UserMemorizationProgress({
     required this.uid,
+    this.selectedPassageId = 'sermon-on-the-mount',
     this.currentVerseReference = 'Matthew 5:1',
     this.learningPaceVersesPerDay = 1,
     this.streak = const StreakState(),
     this.chunkProgress = const {},
     this.sessionPreset = SessionPreset.standard,
+    this.gradingMode = GradingMode.hybrid,
     this.onboardingComplete = false,
   });
 
   final String uid;
+  final String selectedPassageId;
   final String currentVerseReference;
   final int learningPaceVersesPerDay;
   final StreakState streak;
   final Map<String, ChunkProgress> chunkProgress;
   final SessionPreset sessionPreset;
+  final GradingMode gradingMode;
   final bool onboardingComplete;
 
   UserMemorizationProgress copyWith({
+    String? selectedPassageId,
     String? currentVerseReference,
     int? learningPaceVersesPerDay,
     StreakState? streak,
     Map<String, ChunkProgress>? chunkProgress,
     SessionPreset? sessionPreset,
+    GradingMode? gradingMode,
     bool? onboardingComplete,
   }) {
     return UserMemorizationProgress(
       uid: uid,
+      selectedPassageId: selectedPassageId ?? this.selectedPassageId,
       currentVerseReference:
           currentVerseReference ?? this.currentVerseReference,
       learningPaceVersesPerDay:
@@ -153,6 +188,7 @@ class UserMemorizationProgress {
       streak: streak ?? this.streak,
       chunkProgress: chunkProgress ?? this.chunkProgress,
       sessionPreset: sessionPreset ?? this.sessionPreset,
+      gradingMode: gradingMode ?? this.gradingMode,
       onboardingComplete: onboardingComplete ?? this.onboardingComplete,
     );
   }
@@ -166,6 +202,16 @@ class UserMemorizationProgress {
 }
 
 const _fixtureAssetPath = 'assets/jsons/sotm_chunks_fixture.json';
+const _catalogAssetPath = 'assets/jsons/passages_catalog.json';
+
+Future<List<PassageCatalogEntry>> loadPassageCatalog() async {
+  final raw = await rootBundle.loadString(_catalogAssetPath);
+  final json = jsonDecode(raw) as Map<String, dynamic>;
+  final list = json['passages'] as List<dynamic>;
+  return list
+      .map((e) => PassageCatalogEntry.fromJson(e as Map<String, dynamic>))
+      .toList();
+}
 
 Future<MemorizationPassage> loadMemorizationPassageFromAssets({
   String assetPath = _fixtureAssetPath,

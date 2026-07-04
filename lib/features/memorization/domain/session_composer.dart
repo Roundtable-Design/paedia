@@ -53,21 +53,26 @@ class ComposedSession {
   final String currentVerseReference;
 }
 
+/// New chunks introduced per session from learning pace (1–2 verses/day).
+int newChunksForPace(int learningPaceVersesPerDay, SessionPreset preset) {
+  final pace = learningPaceVersesPerDay.clamp(1, 2);
+  if (preset == SessionPreset.deep) return pace + 1;
+  return pace;
+}
+
 /// Builds today's session: overdue SRS reviews, then new chunks, capped by preset.
 ComposedSession composeSession({
   required SessionPreset preset,
   required List<String> dueReviewChunkIds,
   required List<String> newChunkIds,
   required String currentVerseReference,
+  int learningPaceVersesPerDay = 1,
   DateTime? now,
 }) {
   final maxReviews = maxReviewsForPreset(preset);
   final reviews = dueReviewChunkIds.take(maxReviews).toList();
 
-  var newSlots = 1;
-  if (preset == SessionPreset.deep) {
-    newSlots = 2;
-  }
+  final newSlots = newChunksForPace(learningPaceVersesPerDay, preset);
   final newChunks = newChunkIds.take(newSlots).toList();
 
   final chunks = <SessionChunk>[

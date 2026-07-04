@@ -51,6 +51,12 @@ void main() {
     });
   });
 
+  group('newChunksForPace', () {
+    test('deep adds extra slot', () {
+      expect(newChunksForPace(1, SessionPreset.deep), 2);
+    });
+  });
+
   group('updateStreak', () {
     test('increments on consecutive days', () {
       final updated = updateStreak(

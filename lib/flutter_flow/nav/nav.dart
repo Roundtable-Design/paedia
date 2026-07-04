@@ -32,6 +32,9 @@ import '/features/manuals/participant_manual_screen.dart';
 import '/features/profile/profile_screen.dart';
 import '/features/reflections/reflections_screen.dart';
 import '/features/memorization/presentation/memorization_today_screen.dart';
+import '/features/memorization/presentation/memorization_settings_screen.dart';
+import '/features/memorization/presentation/memorization_heatmap_screen.dart';
+import '/features/memorization/presentation/earbud_mode_screen.dart';
 import '/index.dart';
 
 export 'package:go_router/go_router.dart';
@@ -248,6 +251,32 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) {
                     state,
                     const MemorizationTodayScreen(),
                   ),
+                  routes: [
+                    GoRoute(
+                      path: 'settings',
+                      name: MemorizationSettingsScreen.routeName,
+                      pageBuilder: (context, state) => buildPage(
+                        state,
+                        const MemorizationSettingsScreen(),
+                      ),
+                    ),
+                    GoRoute(
+                      path: 'heatmap',
+                      name: MemorizationHeatmapScreen.routeName,
+                      pageBuilder: (context, state) => buildPage(
+                        state,
+                        const MemorizationHeatmapScreen(),
+                      ),
+                    ),
+                    GoRoute(
+                      path: 'earbud',
+                      name: EarbudModeScreen.routeName,
+                      pageBuilder: (context, state) => buildPage(
+                        state,
+                        const EarbudModeScreen(),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
