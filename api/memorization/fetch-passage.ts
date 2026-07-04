@@ -1,3 +1,5 @@
+import type { VercelRequest, VercelResponse } from '@vercel/node';
+
 /** Maps bible_books.json ids to YouVersion USFM book codes. */
 const BOOK_USFM: Record<string, string> = {
   genesis: 'GEN',
@@ -68,24 +70,18 @@ const BOOK_USFM: Record<string, string> = {
   revelation: 'REV',
 };
 
-function bookIdToUsfm(bookId: string): string | null {
-  return BOOK_USFM[bookId.trim().toLowerCase()] ?? null;
-}
-
 const YVP_API = 'https://api.youversion.com/v1';
 const DEFAULT_NIV_BIBLE_ID = 111;
 const VERSE_CONCURRENCY = 10;
+const FETCH_TIMEOUT_MS = 15_000;
+const NIV_TRANSLATION = 'New International Version';
+const NIV_COPYRIGHT =
+  'The Holy Bible, New International Version® NIV®\nCopyright © 1973, 1978, 1984, 2011 by Biblica, Inc.®\nUsed by Permission of Biblica, Inc.® All rights reserved worldwide.';
 
 type YvpPassage = {
   id: string;
   content: string;
   reference: string;
-};
-
-type YvpBible = {
-  localized_title?: string;
-  title?: string;
-  copyright?: string;
 };
 
 type VersePayload = {
@@ -95,14 +91,13 @@ type VersePayload = {
   text: string;
 };
 
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      'Content-Type': 'application/json',
-      'Cache-Control': 'public, max-age=86400',
-    },
-  });
+function bookIdToUsfm(bookId: string): string | null {
+  return BOOK_USFM[bookId.trim().toLowerCase()] ?? null;
+}
+
+function queryValue(value: string | string[] | undefined): string | undefined {
+  if (Array.isArray(value)) return value[0];
+  return value;
 }
 
 function parseReference(reference: string): { book: string; chapter: number; verse: number } | null {
@@ -116,14 +111,21 @@ function parseReference(reference: string): { book: string; chapter: number; ver
 }
 
 async function yvpFetch<T>(path: string, appKey: string): Promise<T> {
-  const response = await fetch(`${YVP_API}${path}`, {
-    headers: { 'X-YVP-App-Key': appKey },
-  });
-  if (!response.ok) {
-    const text = await response.text();
-    throw new Error(`YouVersion API ${response.status}: ${text}`);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const response = await fetch(`${YVP_API}${path}`, {
+      headers: { 'X-YVP-App-Key': appKey },
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      const text = await response.text();
+      throw new Error(`YouVersion API ${response.status}: ${text}`);
+    }
+    return (await response.json()) as T;
+  } finally {
+    clearTimeout(timeout);
   }
-  return (await response.json()) as T;
 }
 
 async function fetchVerse(
@@ -172,65 +174,63 @@ async function fetchVersesInRange(
   return results.sort((a, b) => a.verse - b.verse);
 }
 
-export default async function handler(req: Request): Promise<Response> {
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+
   if (req.method !== 'GET') {
-    return jsonResponse({ error: 'Method not allowed' }, 405);
+    return res.status(405).json({ error: 'Method not allowed' });
   }
 
   const appKey = process.env.YVP_APP_KEY;
   if (!appKey) {
-    return jsonResponse({ error: 'YouVersion API not configured' }, 503);
+    return res.status(503).json({ error: 'YouVersion API not configured' });
   }
 
-  const url = new URL(req.url, 'https://paedia.local');
-  const bookId = url.searchParams.get('bookId')?.trim();
-  const bookName = url.searchParams.get('bookName')?.trim() ?? '';
-  const chapter = Number.parseInt(url.searchParams.get('chapter') ?? '', 10);
-  const verseStart = Number.parseInt(url.searchParams.get('verseStart') ?? '', 10);
-  const verseEnd = Number.parseInt(url.searchParams.get('verseEnd') ?? '', 10);
+  const bookId = queryValue(req.query.bookId)?.trim();
+  const bookName = queryValue(req.query.bookName)?.trim() ?? '';
+  const chapter = Number.parseInt(queryValue(req.query.chapter) ?? '', 10);
+  const verseStart = Number.parseInt(queryValue(req.query.verseStart) ?? '', 10);
+  const verseEnd = Number.parseInt(queryValue(req.query.verseEnd) ?? '', 10);
 
   if (!bookId || !bookName || Number.isNaN(chapter) || Number.isNaN(verseStart) || Number.isNaN(verseEnd)) {
-    return jsonResponse(
-      { error: 'bookId, bookName, chapter, verseStart, and verseEnd are required' },
-      400,
-    );
+    return res.status(400).json({
+      error: 'bookId, bookName, chapter, verseStart, and verseEnd are required',
+    });
   }
 
   if (verseStart < 1 || verseEnd < verseStart) {
-    return jsonResponse({ error: 'Invalid verse range' }, 400);
+    return res.status(400).json({ error: 'Invalid verse range' });
   }
 
   const bookUsfm = bookIdToUsfm(bookId);
   if (!bookUsfm) {
-    return jsonResponse({ error: `Unknown book id: ${bookId}` }, 400);
+    return res.status(400).json({ error: `Unknown book id: ${bookId}` });
   }
 
   const bibleId = Number.parseInt(process.env.YVP_NIV_BIBLE_ID ?? '', 10) || DEFAULT_NIV_BIBLE_ID;
 
   try {
-    const [verses, bibleMeta] = await Promise.all([
-      fetchVersesInRange(bibleId, bookUsfm, chapter, verseStart, verseEnd, appKey),
-      yvpFetch<YvpBible>(`/bibles/${bibleId}`, appKey),
-    ]);
+    const verses = await fetchVersesInRange(
+      bibleId,
+      bookUsfm,
+      chapter,
+      verseStart,
+      verseEnd,
+      appKey,
+    );
 
     if (verses.length === 0) {
-      return jsonResponse({ error: 'No verses returned' }, 404);
+      return res.status(404).json({ error: 'No verses returned' });
     }
 
-    const translation =
-      bibleMeta.localized_title ?? bibleMeta.title ?? 'New International Version';
-    const copyright =
-      bibleMeta.copyright ??
-      'Scripture quotations marked NIV are from THE HOLY BIBLE, NEW INTERNATIONAL VERSION®. Copyright © 1973, 1978, 1984, 2011 by Biblica, Inc. Used by permission.';
-
-    return jsonResponse({
-      translation_name: translation,
-      copyright,
+    return res.status(200).json({
+      translation_name: NIV_TRANSLATION,
+      copyright: NIV_COPYRIGHT,
       verses,
       title: `${bookName} ${chapter}:${verseStart}${verseEnd !== verseStart ? `-${verseEnd}` : ''}`,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Passage fetch failed';
-    return jsonResponse({ error: message }, 502);
+    return res.status(502).json({ error: message });
   }
 }
