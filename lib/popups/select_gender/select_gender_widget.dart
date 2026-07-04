@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '/core/monitoring/report_error.dart';
 import '/core/providers/repositories_provider.dart';
 import '/features/reflections/reflections_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -34,7 +35,8 @@ class _SelectGenderWidgetState extends ConsumerState<SelectGenderWidget> {
     try {
       await ref.read(userRepositoryProvider).updateGender(gender);
       if (mounted) Navigator.of(context).pop();
-    } catch (_) {
+    } catch (e, st) {
+      await reportUserFacingError(e, st, context: 'select_gender');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(

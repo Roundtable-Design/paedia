@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../auth/firebase_auth/auth_util.dart';
+import '../core/monitoring/report_error.dart';
 
 import '../flutter_flow/flutter_flow_util.dart';
 import 'schema/util/firestore_util.dart';
@@ -237,7 +238,8 @@ Stream<List<T>> queryCollection<T>(
   if (limit > 0 || singleRecord) {
     query = query.limit(singleRecord ? 1 : limit);
   }
-  return query.snapshots().handleError((err) {
+  return query.snapshots().handleError((err, stackTrace) {
+    reportUserFacingError(err, stackTrace, context: 'queryCollection');
     print('Error querying $collection: $err');
   }).map((s) => s.docs
       .map(

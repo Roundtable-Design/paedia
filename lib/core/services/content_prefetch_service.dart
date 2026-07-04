@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '/auth/firebase_auth/auth_util.dart';
 import '/core/domain/date_math.dart';
+import '/core/monitoring/report_error.dart';
 import '/core/services/days_cache_holder.dart';
 import '/data/repositories/days_repository.dart';
 
@@ -25,7 +26,8 @@ class ContentPrefetchService {
     for (var day = from; day <= to; day++) {
       try {
         await _daysRepository.getDayCachedFirst(day);
-      } catch (e) {
+      } catch (e, st) {
+        await reportUserFacingError(e, st, context: 'prefetch_day_$day');
         debugPrint('Prefetch day $day failed: $e');
       }
     }

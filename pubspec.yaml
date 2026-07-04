@@ -150,6 +150,8 @@ dev_dependencies:
   lints: 4.0.0
   flutter_test:
     sdk: flutter
+  fake_cloud_firestore: ^3.0.2
+  sentry_dart_plugin: ^2.4.1
 
 
 flutter_launcher_icons:

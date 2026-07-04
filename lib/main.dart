@@ -5,15 +5,13 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:flutter_web_plugins/url_strategy.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'auth/firebase_auth/firebase_user_provider.dart';
 import 'auth/firebase_auth/auth_util.dart';
 
 import 'package:flutter/foundation.dart';
 
-import '/backend/firebase/firebase_config.dart';
-import '/core/firebase/app_services.dart';
+import '/bootstrap/app_bootstrap.dart';
+import '/core/monitoring/app_monitoring.dart';
 import '/core/services/days_cache_holder.dart';
 import '/data/local/sqflite_days_cache.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
@@ -22,25 +20,17 @@ import 'flutter_flow/nav/nav.dart';
 import '/shared/theme/paedia_theme.dart';
 
 void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  GoRouter.optionURLReflectsImperativeAPIs = true;
-  usePathUrlStrategy();
-
-  await initFirebase();
-
-  await FlutterFlowTheme.initialize();
-
-  final appState = FFAppState(); // Initialize FFAppState
-  await appState.initializePersistedState();
-
-  runApp(
-    ProviderScope(
-      child: ChangeNotifierProvider(
-        create: (context) => appState,
-        child: MyApp(),
+  await runAppWithMonitoring(() async {
+    final appState = await bootstrapPaedia();
+    runApp(
+      ProviderScope(
+        child: ChangeNotifierProvider(
+          create: (context) => appState,
+          child: MyApp(),
+        ),
       ),
-    ),
-  );
+    );
+  });
 }
 
 class MyApp extends StatefulWidget {

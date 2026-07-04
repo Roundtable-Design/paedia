@@ -1,0 +1,81 @@
+{
+  "passageId": "sermon-on-the-mount",
+  "title": "Sermon on the Mount",
+  "translation": "NIV (fixture)",
+  "copyright": "Scripture quotations marked NIV are from THE HOLY BIBLE, NEW INTERNATIONAL VERSION®. Copyright © 1973, 1978, 1984, 2011 by Biblica, Inc. Used by permission.",
+  "sections": [
+    {
+      "id": "beatitudes",
+      "title": "Introduction and Beatitudes",
+      "chapter": 5,
+      "verseRange": "5:1-12"
+    }
+  ],
+  "chunks": [
+    {
+      "id": "m5v1c1",
+      "passageId": "sermon-on-the-mount",
+      "chapter": 5,
+      "sectionId": "beatitudes",
+      "verseReference": "Matthew 5:1",
+      "chunkIndexInVerse": 0,
+      "chunkIndexInPassage": 0,
+      "text": "Now when Jesus saw the crowds,",
+      "audioText": "Now when Jesus saw the crowds,",
+      "wordCount": 6,
+      "tags": ["beatitudes"]
+    },
+    {
+      "id": "m5v1c2",
+      "passageId": "sermon-on-the-mount",
+      "chapter": 5,
+      "sectionId": "beatitudes",
+      "verseReference": "Matthew 5:1",
+      "chunkIndexInVerse": 1,
+      "chunkIndexInPassage": 1,
+      "text": "he went up on a mountainside and sat down.",
+      "audioText": "he went up on a mountainside and sat down.",
+      "wordCount": 8,
+      "tags": ["beatitudes"]
+    },
+    {
+      "id": "m5v2c1",
+      "passageId": "sermon-on-the-mount",
+      "chapter": 5,
+      "sectionId": "beatitudes",
+      "verseReference": "Matthew 5:2",
+      "chunkIndexInVerse": 0,
+      "chunkIndexInPassage": 2,
+      "text": "His disciples came to him,",
+      "audioText": "His disciples came to him,",
+      "wordCount": 5,
+      "tags": ["beatitudes"]
+    },
+    {
+      "id": "m5v3c1",
+      "passageId": "sermon-on-the-mount",
+      "chapter": 5,
+      "sectionId": "beatitudes",
+      "verseReference": "Matthew 5:3",
+      "chunkIndexInVerse": 0,
+      "chunkIndexInPassage": 3,
+      "text": "Blessed are the poor in spirit,",
+      "audioText": "Blessed are the poor in spirit,",
+      "wordCount": 6,
+      "tags": ["beatitudes"]
+    },
+    {
+      "id": "m5v3c2",
+      "passageId": "sermon-on-the-mount",
+      "chapter": 5,
+      "sectionId": "beatitudes",
+      "verseReference": "Matthew 5:3",
+      "chunkIndexInVerse": 1,
+      "chunkIndexInPassage": 4,
+      "text": "for theirs is the kingdom of heaven.",
+      "audioText": "for theirs is the kingdom of heaven.",
+      "wordCount": 7,
+      "tags": ["beatitudes"]
+    }
+  ]
+}

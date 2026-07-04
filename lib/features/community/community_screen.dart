@@ -6,6 +6,7 @@ import '/pages/users/users_widget.dart';
 import '/backend/backend.dart';
 import '/core/providers/repositories_provider.dart';
 import '/data/models/group.dart';
+import '/core/monitoring/report_error.dart';
 import '/shared/utils/user_error_message.dart';
 import '/shared/widgets/content_skeleton.dart';
 import '/shared/widgets/empty_state.dart';
@@ -158,7 +159,8 @@ class _GroupKeyDatesCardState extends ConsumerState<_GroupKeyDatesCard> {
           const SnackBar(content: Text('Group dates saved')),
         );
       }
-    } catch (e) {
+    } catch (e, st) {
+      await reportUserFacingError(e, st, context: 'community_save_dates');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(userFriendlyError(e))),
@@ -253,7 +255,8 @@ class _GroupKeyDatesCardState extends ConsumerState<_GroupKeyDatesCard> {
           const SnackBar(content: Text('Group deleted')),
         );
       }
-    } catch (e) {
+    } catch (e, st) {
+      await reportUserFacingError(e, st, context: 'community_save');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(userFriendlyError(e))),

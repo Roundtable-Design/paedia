@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '/backend/backend.dart';
+import '/core/monitoring/report_error.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'flutter_flow/flutter_flow_util.dart';
 
@@ -45,11 +46,15 @@ class FFAppState extends ChangeNotifier {
 void _safeInit(Function() initializeField) {
   try {
     initializeField();
-  } catch (_) {}
+  } catch (e, st) {
+    reportUserFacingError(e, st, context: 'app_state_init');
+  }
 }
 
 Future _safeInitAsync(Function() initializeField) async {
   try {
     await initializeField();
-  } catch (_) {}
+  } catch (e, st) {
+    await reportUserFacingError(e, st, context: 'app_state_init_async');
+  }
 }

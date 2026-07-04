@@ -1,24 +1,56 @@
 import 'package:flutter/material.dart';
 
-/// Bottom navigation with accessible labels for the four main tabs.
+/// Bottom navigation with accessible labels for main tabs.
 class PaediaBottomNav extends StatelessWidget {
   const PaediaBottomNav({
     super.key,
     required this.currentIndex,
     required this.onTap,
+    this.showMemorizationTab = false,
   });
 
   final int currentIndex;
   final ValueChanged<int> onTap;
+  final bool showMemorizationTab;
 
-  static const tabKeys = ['Group', 'Reflections', 'Manual', 'Profile'];
+  static const tabKeys = [
+    'Group',
+    'Reflections',
+    'Manual',
+    'Profile',
+    'Memorize'
+  ];
 
-  static const labels = ['Community', 'Today', 'Manuals', 'Profile'];
+  static const labels = [
+    'Community',
+    'Today',
+    'Manuals',
+    'Profile',
+    'Memorize'
+  ];
+
+  int get _itemCount => showMemorizationTab ? 5 : 4;
+
+  /// Maps bottom-nav index to [StatefulNavigationShell] branch index.
+  static int branchIndexForNavIndex(int navIndex,
+      {required bool showMemorization}) {
+    if (!showMemorization) return navIndex;
+    return navIndex;
+  }
+
+  /// Maps shell branch index to bottom-nav highlight index.
+  static int navIndexForBranchIndex(int branchIndex,
+      {required bool showMemorization}) {
+    if (!showMemorization && branchIndex >= 4) return 1;
+    return branchIndex.clamp(0, showMemorization ? 4 : 3);
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final borderColor = theme.dividerColor;
+    final highlightIndex = navIndexForBranchIndex(currentIndex,
+        showMemorization: showMemorizationTab);
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -29,7 +61,7 @@ class PaediaBottomNav extends StatelessWidget {
         container: true,
         label: 'Main navigation',
         child: BottomNavigationBar(
-          currentIndex: currentIndex,
+          currentIndex: highlightIndex,
           onTap: onTap,
           elevation: 0,
           backgroundColor: Colors.transparent,
@@ -43,10 +75,12 @@ class PaediaBottomNav extends StatelessWidget {
           unselectedFontSize: 12,
           iconSize: 24,
           enableFeedback: false,
-          items: List.generate(labels.length, (index) {
-            final selected = index == currentIndex;
+          items: List.generate(_itemCount, (index) {
+            final selected = index == highlightIndex;
+            final navId = 'nav_${tabKeys[index].toLowerCase()}';
             return BottomNavigationBarItem(
               icon: Semantics(
+                identifier: navId,
                 selected: selected,
                 label: labels[index],
                 child: Padding(
@@ -73,6 +107,8 @@ class PaediaBottomNav extends StatelessWidget {
         return Icons.menu_book_outlined;
       case 3:
         return Icons.person_outline;
+      case 4:
+        return Icons.psychology_outlined;
       default:
         return Icons.circle_outlined;
     }

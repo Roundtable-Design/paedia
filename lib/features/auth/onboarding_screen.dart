@@ -5,6 +5,7 @@ import '/app_state.dart';
 import '/auth/firebase_auth/auth_util.dart';
 import '/backend/backend.dart';
 import '/core/analytics/app_analytics.dart';
+import '/core/monitoring/report_error.dart';
 import '/core/domain/date_math.dart';
 import '/core/providers/repositories_provider.dart';
 import '/data/models/user_profile.dart';
@@ -66,7 +67,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         await AppAnalytics.logOnboardingComplete();
         context.go('/today');
       }
-    } catch (_) {
+    } catch (e, st) {
+      await reportUserFacingError(e, st, context: 'onboarding_save');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(

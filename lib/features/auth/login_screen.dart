@@ -362,28 +362,34 @@ class _SignInForm extends StatelessWidget {
       key: formKey,
       child: _AuthFormScroll(
         children: [
-          TextFormField(
-            controller: email,
-            keyboardType: TextInputType.emailAddress,
-            autovalidateMode: AutovalidateMode.onUserInteraction,
-            validator: _validateEmail,
-            decoration: const InputDecoration(
-              labelText: 'Email',
-              border: OutlineInputBorder(),
+          Semantics(
+            identifier: 'login_email',
+            child: TextFormField(
+              controller: email,
+              keyboardType: TextInputType.emailAddress,
+              autovalidateMode: AutovalidateMode.onUserInteraction,
+              validator: _validateEmail,
+              decoration: const InputDecoration(
+                labelText: 'Email',
+                border: OutlineInputBorder(),
+              ),
             ),
           ),
           const SizedBox(height: 12),
-          TextFormField(
-            controller: password,
-            obscureText: obscure,
-            autovalidateMode: AutovalidateMode.onUserInteraction,
-            validator: _validatePassword,
-            decoration: InputDecoration(
-              labelText: 'Password',
-              border: const OutlineInputBorder(),
-              suffixIcon: IconButton(
-                icon: Icon(obscure ? Icons.visibility_off : Icons.visibility),
-                onPressed: onToggleObscure,
+          Semantics(
+            identifier: 'login_password',
+            child: TextFormField(
+              controller: password,
+              obscureText: obscure,
+              autovalidateMode: AutovalidateMode.onUserInteraction,
+              validator: _validatePassword,
+              decoration: InputDecoration(
+                labelText: 'Password',
+                border: const OutlineInputBorder(),
+                suffixIcon: IconButton(
+                  icon: Icon(obscure ? Icons.visibility_off : Icons.visibility),
+                  onPressed: onToggleObscure,
+                ),
               ),
             ),
           ),
@@ -393,15 +399,20 @@ class _SignInForm extends StatelessWidget {
                 TextButton(onPressed: onForgot, child: const Text('Forgot?')),
           ),
           const SizedBox(height: 8),
-          FilledButton(
-            onPressed: busy ? null : onSignIn,
-            child: busy
-                ? const SizedBox(
-                    height: 20,
-                    width: 20,
-                    child: LoadingIndicator(size: 20),
-                  )
-                : const Text('Sign In'),
+          Semantics(
+            identifier: 'login_submit',
+            button: true,
+            label: 'Sign In',
+            child: FilledButton(
+              onPressed: busy ? null : onSignIn,
+              child: busy
+                  ? const SizedBox(
+                      height: 20,
+                      width: 20,
+                      child: LoadingIndicator(size: 20),
+                    )
+                  : const Text('Sign In'),
+            ),
           ),
           const SizedBox(height: 16),
           const _OrDivider(),

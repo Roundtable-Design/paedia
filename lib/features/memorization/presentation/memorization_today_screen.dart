@@ -1,0 +1,292 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '/auth/firebase_auth/auth_util.dart';
+import 'package:paedia/features/memorization/data/memorization_models.dart';
+import 'package:paedia/features/memorization/domain/session_composer.dart';
+import 'package:paedia/features/memorization/presentation/memorization_providers.dart';
+import 'package:paedia/features/memorization/presentation/widgets/tap_to_reveal_drill.dart';
+
+/// Home screen for the scripture memorization module (FR-7.1).
+class MemorizationTodayScreen extends ConsumerStatefulWidget {
+  const MemorizationTodayScreen({super.key});
+
+  static const routeName = 'Memorize';
+  static const routePath = '/memorize';
+
+  @override
+  ConsumerState<MemorizationTodayScreen> createState() =>
+      _MemorizationTodayScreenState();
+}
+
+class _MemorizationTodayScreenState
+    extends ConsumerState<MemorizationTodayScreen> {
+  ComposedSession? _activeSession;
+  var _chunkIndex = 0;
+  var _sessionStarted = false;
+  var _sessionComplete = false;
+  DateTime? _sessionStartTime;
+  final _practicedChunkIds = <String>[];
+
+  void _startSession(ComposedSession session) {
+    setState(() {
+      _activeSession = session;
+      _chunkIndex = 0;
+      _sessionStarted = true;
+      _sessionComplete = false;
+      _sessionStartTime = DateTime.now();
+      _practicedChunkIds.clear();
+    });
+  }
+
+  Future<void> _finishSession() async {
+    final uid = currentUserUid;
+    if (uid.isEmpty || _sessionStartTime == null) return;
+    final duration = DateTime.now().difference(_sessionStartTime!);
+    await ref.read(memorizationRepositoryProvider).completeSession(
+          uid: uid,
+          duration: duration,
+          practicedChunkIds: _practicedChunkIds,
+        );
+    if (!mounted) return;
+    setState(() => _sessionComplete = true);
+  }
+
+  void _onChunkComplete(String chunkId) {
+    if (!_practicedChunkIds.contains(chunkId)) {
+      _practicedChunkIds.add(chunkId);
+    }
+    final session = _activeSession;
+    if (session == null) return;
+    if (_chunkIndex + 1 >= session.chunks.length) {
+      _finishSession();
+      return;
+    }
+    setState(() => _chunkIndex++);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final passageAsync = ref.watch(memorizationPassageProvider);
+    final sessionAsync = ref.watch(todayMemorizationSessionProvider);
+    final progressAsync = ref.watch(memorizationProgressProvider);
+    final theme = Theme.of(context);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Memorize'),
+        actions: [
+          IconButton(
+            tooltip: 'Copyright',
+            icon: const Icon(Icons.info_outline),
+            onPressed: () => _showCopyright(context, passageAsync.value),
+          ),
+        ],
+      ),
+      body: passageAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => Center(child: Text('Could not load passage: $e')),
+        data: (passage) {
+          if (_sessionComplete) {
+            final streak = progressAsync.maybeWhen(
+              data: (p) => p.streak.current,
+              orElse: () => 0,
+            );
+            return _SessionSummary(
+              practicedCount: _practicedChunkIds.length,
+              streak: streak,
+              onDone: () => setState(() {
+                _sessionStarted = false;
+                _sessionComplete = false;
+                _activeSession = null;
+              }),
+            );
+          }
+
+          if (_sessionStarted && _activeSession != null) {
+            final sessionChunk = _activeSession!.chunks[_chunkIndex];
+            final chunk = passage.chunkById(sessionChunk.chunkId);
+            if (chunk == null) {
+              return const Center(child: Text('Chunk not found'));
+            }
+            return ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Text(
+                  'Chunk ${_chunkIndex + 1} of ${_activeSession!.chunks.length}',
+                  style: theme.textTheme.labelLarge,
+                ),
+                const SizedBox(height: 12),
+                TapToRevealDrill(
+                  chunk: chunk,
+                  onComplete: () => _onChunkComplete(chunk.id),
+                ),
+                if (_activeSession!.includesCumulativeChain &&
+                    _chunkIndex == _activeSession!.chunks.length - 1) ...[
+                  const SizedBox(height: 16),
+                  Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.link),
+                      title: const Text('Cumulative chain'),
+                      subtitle: Text(
+                        'Recite Matthew 5:1 through ${_activeSession!.currentVerseReference}',
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            );
+          }
+
+          return sessionAsync.when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (e, _) => Center(child: Text('Session error: $e')),
+            data: (session) => _TodayHome(
+              passage: passage,
+              session: session,
+              progress: progressAsync.value,
+              onStart: () => _startSession(session),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _showCopyright(BuildContext context, MemorizationPassage? passage) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Scripture copyright'),
+        content:
+            Text(passage?.copyright ?? 'NIV copyright notice unavailable.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TodayHome extends StatelessWidget {
+  const _TodayHome({
+    required this.passage,
+    required this.session,
+    required this.progress,
+    required this.onStart,
+  });
+
+  final MemorizationPassage passage;
+  final ComposedSession session;
+  final UserMemorizationProgress? progress;
+  final VoidCallback onStart;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final streak = progress?.streak.current ?? 0;
+    final completion = progress?.passageCompletionPercent(passage) ?? 0;
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(passage.title, style: theme.textTheme.headlineSmall),
+        Text(
+          passage.translation,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            _StatChip(label: 'Streak', value: '$streak days'),
+            const SizedBox(width: 8),
+            _StatChip(
+              label: 'Progress',
+              value: '${completion.toStringAsFixed(0)}%',
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        LinearProgressIndicator(value: completion / 100),
+        const SizedBox(height: 24),
+        Semantics(
+          identifier: 'memorize_start_session',
+          button: true,
+          label: "Start today's session",
+          child: FilledButton.icon(
+            onPressed: onStart,
+            icon: const Icon(Icons.play_arrow),
+            label: Text(
+                "Start today's session (~${session.estimatedMinutes} min)"),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          '${session.chunks.length} chunks queued '
+          '(${session.chunks.where((c) => c.isReview).length} reviews, '
+          '${session.chunks.where((c) => c.isNew).length} new)',
+          style: theme.textTheme.bodySmall,
+        ),
+      ],
+    );
+  }
+}
+
+class _StatChip extends StatelessWidget {
+  const _StatChip({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Chip(
+      label: Text('$label: $value'),
+      visualDensity: VisualDensity.compact,
+    );
+  }
+}
+
+class _SessionSummary extends StatelessWidget {
+  const _SessionSummary({
+    required this.practicedCount,
+    required this.streak,
+    required this.onDone,
+  });
+
+  final int practicedCount;
+  final int streak;
+  final VoidCallback onDone;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            Icons.check_circle_outline,
+            size: 64,
+            color: Theme.of(context).colorScheme.primary,
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Session complete',
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
+          const SizedBox(height: 8),
+          Text('$practicedCount chunks practiced'),
+          Text('$streak day streak'),
+          const SizedBox(height: 24),
+          FilledButton(onPressed: onDone, child: const Text('Back to home')),
+        ],
+      ),
+    );
+  }
+}

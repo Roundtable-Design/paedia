@@ -1,0 +1,7 @@
+{
+  "buildCommand": "flutter build web --release --dart-define=FLUTTER_WEB_USE_SKIA=true",
+  "outputDirectory": "build/web",
+  "framework": null,
+  "installCommand": "if [ -n \"$VERCEL_FLUTTER_VERSION\" ]; then curl -fsSL https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_${VERCEL_FLUTTER_VERSION}-stable.tar.xz | tar xJ -C /tmp && export PATH=\"/tmp/flutter/bin:$PATH\"; fi && flutter pub get",
+  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+}

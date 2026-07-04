@@ -1,6 +1,8 @@
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:flutter/foundation.dart';
 
+import '/core/monitoring/report_error.dart';
+
 /// reCAPTCHA v3 site key from Firebase App Check → Web app registration.
 /// Pass via: `--dart-define=RECAPTCHA_SITE_KEY=...`
 const String kRecaptchaSiteKey = String.fromEnvironment('RECAPTCHA_SITE_KEY');
@@ -28,7 +30,8 @@ Future<void> initFirebaseServices() async {
           kDebugMode ? AndroidProvider.debug : AndroidProvider.playIntegrity,
       appleProvider: kDebugMode ? AppleProvider.debug : AppleProvider.appAttest,
     );
-  } catch (e) {
+  } catch (e, st) {
+    await reportUserFacingError(e, st, context: 'app_check_init');
     debugPrint('App Check not activated: $e');
   }
 }
