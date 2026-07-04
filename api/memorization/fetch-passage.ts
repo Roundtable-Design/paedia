@@ -182,7 +182,7 @@ export default async function handler(req: Request): Promise<Response> {
     return jsonResponse({ error: 'YouVersion API not configured' }, 503);
   }
 
-  const url = new URL(req.url);
+  const url = new URL(req.url, 'https://paedia.local');
   const bookId = url.searchParams.get('bookId')?.trim();
   const bookName = url.searchParams.get('bookName')?.trim() ?? '';
   const chapter = Number.parseInt(url.searchParams.get('chapter') ?? '', 10);
