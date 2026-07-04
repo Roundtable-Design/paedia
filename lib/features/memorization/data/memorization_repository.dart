@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:paedia/features/memorization/data/bible_books.dart';
 import 'package:paedia/features/memorization/data/memorization_models.dart';
+import 'package:paedia/features/memorization/data/memorization_reminder_settings.dart';
 import 'package:paedia/features/memorization/domain/mastery_gating.dart';
 import 'package:paedia/features/memorization/domain/memory_health.dart';
 import 'package:paedia/features/memorization/domain/recitation_grade.dart';
@@ -331,6 +332,7 @@ class MemorizationRepository {
       'learningPaceVersesPerDay': progress.learningPaceVersesPerDay,
       'sessionPreset': progress.sessionPreset.name,
       'gradingMode': progress.gradingMode.name,
+      'reminderSettings': progress.reminderSettings.toJson(),
       'onboardingComplete': progress.onboardingComplete,
       'streak': {
         'current': progress.streak.current,
@@ -398,6 +400,11 @@ class MemorizationRepository {
       gradingMode: GradingMode.values.byName(
         json['gradingMode'] as String? ?? GradingMode.hybrid.name,
       ),
+      reminderSettings: json['reminderSettings'] != null
+          ? MemorizationReminderSettings.fromJson(
+              json['reminderSettings'] as Map<String, dynamic>,
+            )
+          : const MemorizationReminderSettings(),
       onboardingComplete: json['onboardingComplete'] as bool? ?? false,
       streak: StreakState(
         current: streakJson['current'] as int? ?? 0,

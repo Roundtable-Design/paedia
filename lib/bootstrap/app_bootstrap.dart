@@ -7,6 +7,7 @@ import '/core/analytics/app_analytics.dart';
 import '/core/firebase/app_services.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/flutter_flow_util.dart';
+import '/features/memorization/services/memorization_reminder_service.dart';
 
 /// Shared startup sequence for production and tests.
 Future<FFAppState> bootstrapPaedia() async {
@@ -21,5 +22,6 @@ Future<FFAppState> bootstrapPaedia() async {
 
   final appState = FFAppState();
   await appState.initializePersistedState();
+  await MemorizationReminderService.instance.initialize();
   return appState;
 }

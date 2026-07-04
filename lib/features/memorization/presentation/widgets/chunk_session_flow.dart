@@ -15,6 +15,7 @@ import 'package:paedia/features/memorization/presentation/widgets/reorder_drill.
 import 'package:paedia/features/memorization/presentation/widgets/session_step_indicator.dart';
 import 'package:paedia/features/memorization/presentation/widgets/srs_rating_widget.dart';
 import 'package:paedia/features/memorization/presentation/widgets/tap_to_reveal_drill.dart';
+import 'package:paedia/features/memorization/presentation/widgets/voice_recite_drill.dart';
 import 'package:paedia/features/memorization/presentation/widgets/word_bank_drill.dart';
 import 'package:paedia/features/memorization/services/memorization_tts.dart';
 import 'package:paedia/features/memorization/services/recitation_grading_service.dart';
@@ -196,6 +197,13 @@ class _ChunkSessionFlowState extends ConsumerState<ChunkSessionFlow> {
         return FullReciteDrill(
           chunk: widget.chunk,
           gradingMode: widget.gradingMode,
+          gradingService: grading,
+          onGraded: _onGraded,
+          onComplete: _advanceDrill,
+        );
+      case DrillType.voiceRecite:
+        return VoiceReciteDrill(
+          chunk: widget.chunk,
           gradingService: grading,
           onGraded: _onGraded,
           onComplete: _advanceDrill,

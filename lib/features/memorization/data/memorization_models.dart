@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 
 import 'package:paedia/features/memorization/data/bible_books.dart';
+import 'package:paedia/features/memorization/data/memorization_reminder_settings.dart';
 import 'package:paedia/features/memorization/domain/recitation_grade.dart';
 import 'package:paedia/features/memorization/domain/session_composer.dart';
 import 'package:paedia/features/memorization/domain/srs_scheduler.dart';
@@ -179,6 +180,7 @@ class UserMemorizationProgress {
     this.chunkProgress = const {},
     this.sessionPreset = SessionPreset.standard,
     this.gradingMode = GradingMode.hybrid,
+    this.reminderSettings = const MemorizationReminderSettings(),
     this.onboardingComplete = false,
   });
 
@@ -191,6 +193,7 @@ class UserMemorizationProgress {
   final Map<String, ChunkProgress> chunkProgress;
   final SessionPreset sessionPreset;
   final GradingMode gradingMode;
+  final MemorizationReminderSettings reminderSettings;
   final bool onboardingComplete;
 
   UserMemorizationProgress copyWith({
@@ -202,6 +205,7 @@ class UserMemorizationProgress {
     Map<String, ChunkProgress>? chunkProgress,
     SessionPreset? sessionPreset,
     GradingMode? gradingMode,
+    MemorizationReminderSettings? reminderSettings,
     bool? onboardingComplete,
   }) {
     return UserMemorizationProgress(
@@ -216,6 +220,7 @@ class UserMemorizationProgress {
       chunkProgress: chunkProgress ?? this.chunkProgress,
       sessionPreset: sessionPreset ?? this.sessionPreset,
       gradingMode: gradingMode ?? this.gradingMode,
+      reminderSettings: reminderSettings ?? this.reminderSettings,
       onboardingComplete: onboardingComplete ?? this.onboardingComplete,
     );
   }

@@ -15,12 +15,16 @@ class RecitationGradeResult {
     required this.similarity,
     required this.feedback,
     required this.usedAi,
+    this.improvementTips = const [],
+    this.transcript,
   });
 
   final LocalRecitationVerdict verdict;
   final double similarity;
   final String feedback;
   final bool usedAi;
+  final List<String> improvementTips;
+  final String? transcript;
 
   SrsRating suggestedSrsRating() {
     switch (verdict) {

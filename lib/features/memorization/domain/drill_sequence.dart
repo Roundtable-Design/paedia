@@ -27,6 +27,11 @@ List<DrillType> buildDrillSequence({
     steps.add(DrillType.fullRecite);
   }
 
+  if (isDrillAllowed(masteryLevel, DrillType.voiceRecite) ||
+      masteryLevel >= 2) {
+    steps.add(DrillType.voiceRecite);
+  }
+
   return steps;
 }
 
@@ -48,6 +53,8 @@ String drillTypeLabel(DrillType type) {
       return 'Word bank (hard)';
     case DrillType.fullRecite:
       return 'Recite';
+    case DrillType.voiceRecite:
+      return 'Speak it';
     case DrillType.cumulativeChain:
       return 'Cumulative chain';
   }

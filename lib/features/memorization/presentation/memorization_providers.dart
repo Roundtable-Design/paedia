@@ -6,6 +6,7 @@ import 'package:paedia/features/memorization/data/memorization_repository.dart';
 import 'package:paedia/features/memorization/domain/session_composer.dart';
 import 'package:paedia/features/memorization/services/memorization_tts.dart';
 import 'package:paedia/features/memorization/services/recitation_grading_service.dart';
+import 'package:paedia/features/memorization/services/speech_recognition_service.dart';
 
 final memorizationRepositoryProvider = Provider<MemorizationRepository>((ref) {
   return MemorizationRepository();
@@ -46,10 +47,15 @@ final memorizationHealthProvider = FutureProvider<double>((ref) async {
 });
 
 final memorizationTtsProvider = Provider<MemorizationTts>((ref) {
-  return FlutterMemorizationTts();
+  return createMemorizationTts();
 });
 
 final recitationGradingServiceProvider =
     Provider<RecitationGradingService>((ref) {
   return RecitationGradingService();
+});
+
+final speechRecognitionServiceProvider =
+    Provider<SpeechRecognitionService>((ref) {
+  return SpeechRecognitionService();
 });

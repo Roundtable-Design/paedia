@@ -64,18 +64,63 @@ class RecitationGradingService {
       similarity: score,
       feedback: fallback ? '$feedback (offline grading)' : feedback,
       usedAi: false,
+      improvementTips: _localTips(verdict, expected: '', attempt: ''),
     );
+  }
+
+  List<String> _localTips(
+    LocalRecitationVerdict verdict, {
+    required String expected,
+    required String attempt,
+  }) {
+    if (verdict == LocalRecitationVerdict.correct) return const [];
+    return const ['Listen again, then retry focusing on exact wording.'];
+  }
+
+  Future<RecitationGradeResult> gradeVoice({
+    required String expected,
+    required String transcript,
+  }) async {
+    final localScore = scriptureSimilarityScore(expected, transcript);
+    final localVerdict = localVerdictFromScore(localScore);
+
+    try {
+      return await _gradeWithApi(
+        expected,
+        transcript,
+        voiceMode: true,
+        localFallbackScore: localScore,
+        localFallbackVerdict: localVerdict,
+      );
+    } catch (_) {
+      return RecitationGradeResult(
+        verdict: localVerdict,
+        similarity: localScore,
+        feedback: 'Graded offline from speech transcript.',
+        usedAi: false,
+        improvementTips:
+            _localTips(localVerdict, expected: expected, attempt: transcript),
+        transcript: transcript,
+      );
+    }
   }
 
   Future<RecitationGradeResult> _gradeWithApi(
     String expected,
-    String attempt,
-  ) async {
+    String attempt, {
+    bool voiceMode = false,
+    double? localFallbackScore,
+    LocalRecitationVerdict? localFallbackVerdict,
+  }) async {
     final uri = Uri.parse('$_apiBaseUrl/api/memorization/grade-recitation');
     final response = await _client.post(
       uri,
       headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({'expected': expected, 'attempt': attempt}),
+      body: jsonEncode({
+        'expected': expected,
+        'attempt': attempt,
+        if (voiceMode) 'voiceMode': true,
+      }),
     );
 
     if (response.statusCode != 200) {
@@ -88,12 +133,19 @@ class RecitationGradingService {
       (v) => v.name == verdictName,
       orElse: () => LocalRecitationVerdict.incorrect,
     );
+    final tips = (json['improvementTips'] as List<dynamic>?)
+            ?.map((e) => e.toString())
+            .toList() ??
+        const [];
 
     return RecitationGradeResult(
       verdict: verdict,
-      similarity: (json['similarity'] as num?)?.toDouble() ?? 0,
+      similarity:
+          (json['similarity'] as num?)?.toDouble() ?? localFallbackScore ?? 0,
       feedback: json['feedback'] as String? ?? 'Graded.',
       usedAi: true,
+      improvementTips: tips,
+      transcript: voiceMode ? attempt : null,
     );
   }
 }

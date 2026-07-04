@@ -51,6 +51,10 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>In order to take a picture or video, this app requires permission to access the camera.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Paedia uses the microphone for scripture memorization voice drills.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Paedia uses speech recognition to grade your spoken scripture recitation.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>In order to upload data, this app requires permission to access the photo library.</string>
 	<key>UIApplicationSceneManifest</key>

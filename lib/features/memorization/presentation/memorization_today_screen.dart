@@ -5,9 +5,12 @@ import 'package:go_router/go_router.dart';
 import '/auth/firebase_auth/auth_util.dart';
 import 'package:paedia/features/memorization/data/memorization_models.dart';
 import 'package:paedia/features/memorization/domain/recitation_grade.dart';
+import 'package:paedia/features/memorization/domain/scripture_ref.dart';
 import 'package:paedia/features/memorization/domain/session_composer.dart';
 import 'package:paedia/features/memorization/presentation/memorization_providers.dart';
 import 'package:paedia/features/memorization/presentation/widgets/chunk_session_flow.dart';
+import 'package:paedia/features/memorization/presentation/widgets/verse_picker.dart';
+import 'package:paedia/features/memorization/services/memorization_reminder_service.dart';
 
 /// Home screen for the scripture memorization module (FR-7.1).
 class MemorizationTodayScreen extends ConsumerStatefulWidget {
@@ -22,13 +25,83 @@ class MemorizationTodayScreen extends ConsumerStatefulWidget {
 }
 
 class _MemorizationTodayScreenState
-    extends ConsumerState<MemorizationTodayScreen> {
+    extends ConsumerState<MemorizationTodayScreen> with WidgetsBindingObserver {
   ComposedSession? _activeSession;
   var _chunkIndex = 0;
   var _sessionStarted = false;
   var _sessionComplete = false;
   DateTime? _sessionStartTime;
   final _practicedChunkIds = <String>[];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkReminders());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _checkReminders();
+    }
+  }
+
+  Future<void> _checkReminders() async {
+    final progress = ref.read(memorizationProgressProvider).value;
+    if (progress == null) return;
+    await MemorizationReminderService.instance
+        .checkDueReminders(progress.reminderSettings);
+  }
+
+  Future<void> _jumpToVerse(
+      String verseRef, MemorizationPassage passage) async {
+    final uid = currentUserUid;
+    if (uid.isEmpty) return;
+
+    await ref.read(memorizationRepositoryProvider).setStartVerse(
+          uid: uid,
+          verseReference: verseRef,
+        );
+    ref.invalidate(todayMemorizationSessionProvider);
+
+    if (_sessionStarted && _activeSession != null) {
+      final idx = _activeSession!.chunks.indexWhere((sc) {
+        final c = passage.chunkById(sc.chunkId);
+        return c?.verseReference == verseRef;
+      });
+      if (idx >= 0) {
+        setState(() => _chunkIndex = idx);
+        return;
+      }
+    }
+
+    final verseChunks =
+        passage.chunks.where((c) => c.verseReference == verseRef).toList();
+    if (verseChunks.isEmpty) return;
+
+    setState(() {
+      _activeSession = ComposedSession(
+        chunks: [
+          for (final c in verseChunks)
+            SessionChunk(chunkId: c.id, isReview: false, isNew: true),
+        ],
+        includesCumulativeChain: false,
+        estimatedMinutes: 5,
+        currentVerseReference: verseRef,
+      );
+      _chunkIndex = 0;
+      _sessionStarted = true;
+      _sessionComplete = false;
+      _sessionStartTime ??= DateTime.now();
+    });
+  }
 
   void _startSession(ComposedSession session) {
     setState(() {
@@ -86,6 +159,17 @@ class _MemorizationTodayScreenState
       appBar: AppBar(
         title: const Text('Memorize'),
         actions: [
+          if (passageAsync.value != null)
+            VersePickerAction(
+              passage: passageAsync.value!,
+              currentVerse: progressAsync.value?.currentVerseReference ??
+                  passageAsync.value!.chunks.first.verseReference,
+              onVerseSelected: (verse) {
+                if (passageAsync.value != null) {
+                  _jumpToVerse(verse, passageAsync.value!);
+                }
+              },
+            ),
           IconButton(
             tooltip: 'Settings',
             icon: const Icon(Icons.settings_outlined),

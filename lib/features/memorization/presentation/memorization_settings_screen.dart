@@ -5,10 +5,12 @@ import 'package:go_router/go_router.dart';
 import '/auth/firebase_auth/auth_util.dart';
 import 'package:paedia/features/memorization/data/bible_books.dart';
 import 'package:paedia/features/memorization/data/memorization_models.dart';
+import 'package:paedia/features/memorization/data/memorization_reminder_settings.dart';
 import 'package:paedia/features/memorization/domain/recitation_grade.dart';
 import 'package:paedia/features/memorization/domain/scripture_ref.dart';
 import 'package:paedia/features/memorization/domain/session_composer.dart';
 import 'package:paedia/features/memorization/presentation/memorization_providers.dart';
+import 'package:paedia/features/memorization/services/memorization_reminder_service.dart';
 import 'package:paedia/shared/layout/readable_content_width.dart';
 
 /// Settings for scripture memorization (passage, pace, grading).
@@ -57,6 +59,18 @@ class _MemorizationSettingsScreenState
     await ref.read(memorizationRepositoryProvider).saveProgress(progress);
     ref.invalidate(memorizationPassageProvider);
     ref.invalidate(todayMemorizationSessionProvider);
+  }
+
+  Future<void> _saveReminders(
+    UserMemorizationProgress progress,
+    MemorizationReminderSettings reminders,
+  ) async {
+    final updated = progress.copyWith(reminderSettings: reminders);
+    await _save(updated);
+    if (reminders.enabled) {
+      await MemorizationReminderService.instance.requestPermissions();
+    }
+    await MemorizationReminderService.instance.applySettings(reminders);
   }
 
   Future<void> _selectPassage(
@@ -318,6 +332,116 @@ class _MemorizationSettingsScreenState
                             },
                     );
                   }),
+                  const Divider(height: 32),
+                  Text(
+                    'Daily reminders',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Get notified to practice memorization. Mobile uses scheduled alerts; web uses browser notifications when the app is open.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  SwitchListTile(
+                    title: const Text('Reminders enabled'),
+                    value: progress.reminderSettings.enabled,
+                    onChanged: uid.isEmpty
+                        ? null
+                        : (v) => _saveReminders(
+                              progress,
+                              progress.reminderSettings.copyWith(enabled: v),
+                            ),
+                  ),
+                  ListTile(
+                    title: const Text('Primary reminder'),
+                    subtitle: Text(
+                      _formatTime(
+                        progress.reminderSettings.hour,
+                        progress.reminderSettings.minute,
+                      ),
+                    ),
+                    trailing: const Icon(Icons.schedule),
+                    onTap: uid.isEmpty
+                        ? null
+                        : () => _pickTime(
+                              context,
+                              progress.reminderSettings.hour,
+                              progress.reminderSettings.minute,
+                              (h, m) => _saveReminders(
+                                progress,
+                                progress.reminderSettings.copyWith(
+                                  hour: h,
+                                  minute: m,
+                                ),
+                              ),
+                            ),
+                  ),
+                  SwitchListTile(
+                    title: const Text('Second reminder'),
+                    value: progress.reminderSettings.secondReminderEnabled,
+                    onChanged: uid.isEmpty
+                        ? null
+                        : (v) => _saveReminders(
+                              progress,
+                              progress.reminderSettings
+                                  .copyWith(secondReminderEnabled: v),
+                            ),
+                  ),
+                  if (progress.reminderSettings.secondReminderEnabled)
+                    ListTile(
+                      title: const Text('Evening reminder'),
+                      subtitle: Text(
+                        _formatTime(
+                          progress.reminderSettings.secondHour,
+                          progress.reminderSettings.secondMinute,
+                        ),
+                      ),
+                      onTap: uid.isEmpty
+                          ? null
+                          : () => _pickTime(
+                                context,
+                                progress.reminderSettings.secondHour,
+                                progress.reminderSettings.secondMinute,
+                                (h, m) => _saveReminders(
+                                  progress,
+                                  progress.reminderSettings.copyWith(
+                                    secondHour: h,
+                                    secondMinute: m,
+                                  ),
+                                ),
+                              ),
+                    ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (var i = 0; i < weekdayLabels.length; i++)
+                        FilterChip(
+                          label: Text(weekdayLabels[i]),
+                          selected: progress.reminderSettings.weekdays
+                              .contains(i + 1),
+                          onSelected: uid.isEmpty
+                              ? null
+                              : (selected) {
+                                  final days = List<int>.from(
+                                    progress.reminderSettings.weekdays,
+                                  );
+                                  if (selected) {
+                                    days.add(i + 1);
+                                  } else {
+                                    days.remove(i + 1);
+                                  }
+                                  days.sort();
+                                  _saveReminders(
+                                    progress,
+                                    progress.reminderSettings.copyWith(
+                                      weekdays: days,
+                                    ),
+                                  );
+                                },
+                        ),
+                    ],
+                  ),
                 ],
               ),
             ),
@@ -330,6 +454,25 @@ class _MemorizationSettingsScreenState
       GradingMode.hybrid => 'Local first, AI for borderline (recommended)',
       GradingMode.ai => 'Always use AI grading',
     };
+  }
+
+  String _formatTime(int hour, int minute) {
+    final h = hour.toString().padLeft(2, '0');
+    final m = minute.toString().padLeft(2, '0');
+    return '$h:$m';
+  }
+
+  Future<void> _pickTime(
+    BuildContext context,
+    int hour,
+    int minute,
+    void Function(int hour, int minute) onPicked,
+  ) async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: hour, minute: minute),
+    );
+    if (picked != null) onPicked(picked.hour, picked.minute);
   }
 }
 

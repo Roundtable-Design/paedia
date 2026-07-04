@@ -8,6 +8,7 @@ enum DrillType {
   firstLetter,
   wordBankHard,
   fullRecite,
+  voiceRecite,
   cumulativeChain,
 }
 
@@ -27,6 +28,8 @@ bool isDrillAllowed(int masteryLevel, DrillType drill) {
     case DrillType.wordBankHard:
     case DrillType.fullRecite:
       return level >= 4;
+    case DrillType.voiceRecite:
+      return level >= 2;
     case DrillType.cumulativeChain:
       return level >= 1;
   }
