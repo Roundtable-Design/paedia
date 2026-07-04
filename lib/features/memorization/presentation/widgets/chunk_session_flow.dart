@@ -74,6 +74,23 @@ class _ChunkSessionFlowState extends ConsumerState<ChunkSessionFlow> {
     );
   }
 
+  @override
+  void didUpdateWidget(ChunkSessionFlow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.chunk.id != widget.chunk.id ||
+        oldWidget.masteryLevel != widget.masteryLevel ||
+        oldWidget.isReview != widget.isReview) {
+      _steps = buildDrillSequence(
+        masteryLevel: widget.masteryLevel,
+        isReview: widget.isReview,
+      );
+      _stepIndex = 0;
+      _showSrs = false;
+      _showChain = false;
+      _suggestedRating = null;
+    }
+  }
+
   void _advanceDrill() {
     if (_stepIndex + 1 < _steps.length) {
       setState(() => _stepIndex++);

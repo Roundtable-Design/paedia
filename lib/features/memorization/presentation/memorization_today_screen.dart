@@ -226,6 +226,7 @@ class _MemorizationTodayScreenState
                 _chunkIndex == _activeSession!.chunks.length - 1;
 
             return ChunkSessionFlow(
+              key: ValueKey(chunk.id),
               chunk: chunk,
               isReview: sessionChunk.isReview,
               masteryLevel: mastery,
