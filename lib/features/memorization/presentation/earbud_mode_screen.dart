@@ -38,7 +38,10 @@ class _EarbudModeScreenState extends ConsumerState<EarbudModeScreen> {
   Future<void> _playChunk(MemorizationChunk chunk) async {
     setState(() => _playing = true);
     try {
-      await ref.read(memorizationTtsProvider).speak(chunk.audioText);
+      await ref.read(memorizationTtsProvider).speak(
+            chunk.audioText,
+            cacheKey: chunk.id,
+          );
     } catch (_) {}
     if (!mounted) return;
     setState(() => _playing = false);

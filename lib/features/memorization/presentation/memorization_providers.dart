@@ -4,7 +4,11 @@ import '/auth/firebase_auth/auth_util.dart';
 import 'package:paedia/features/memorization/data/memorization_models.dart';
 import 'package:paedia/features/memorization/data/memorization_repository.dart';
 import 'package:paedia/features/memorization/domain/session_composer.dart';
+import 'package:paedia/features/memorization/data/memorization_voice_settings.dart';
+import 'package:paedia/features/memorization/services/ai_memorization_tts.dart';
+import 'package:paedia/features/memorization/services/memorization_audio_service.dart';
 import 'package:paedia/features/memorization/services/memorization_tts.dart';
+import 'package:paedia/features/memorization/services/memorization_tts_platform.dart';
 import 'package:paedia/features/memorization/services/recitation_grading_service.dart';
 import 'package:paedia/features/memorization/services/speech_recognition_service.dart';
 
@@ -46,8 +50,25 @@ final memorizationHealthProvider = FutureProvider<double>((ref) async {
   return ref.watch(memorizationRepositoryProvider).memoryHealth(uid);
 });
 
+final memorizationAudioServiceProvider =
+    Provider<MemorizationAudioService>((ref) {
+  return MemorizationAudioService();
+});
+
 final memorizationTtsProvider = Provider<MemorizationTts>((ref) {
-  return createMemorizationTts();
+  final progress = ref.watch(memorizationProgressProvider).value;
+  final settings = progress?.voiceSettings ?? const MemorizationVoiceSettings();
+
+  if (settings.mode == MemorizationAudioMode.device) {
+    return createMemorizationTts();
+  }
+
+  final tts = AiMemorizationTts(
+    audioService: ref.watch(memorizationAudioServiceProvider),
+    voiceSettings: settings,
+  );
+  ref.onDispose(tts.dispose);
+  return tts;
 });
 
 final recitationGradingServiceProvider =

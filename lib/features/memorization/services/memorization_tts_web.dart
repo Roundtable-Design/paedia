@@ -9,7 +9,7 @@ MemorizationTts createPlatformMemorizationTts() => _WebMemorizationTts();
 
 class _WebMemorizationTts implements MemorizationTts {
   @override
-  Future<void> speak(String text) async {
+  Future<void> speak(String text, {String? cacheKey}) async {
     final synth = html.window.speechSynthesis;
     if (synth == null) return;
 

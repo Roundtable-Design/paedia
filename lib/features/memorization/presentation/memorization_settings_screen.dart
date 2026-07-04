@@ -6,6 +6,7 @@ import '/auth/firebase_auth/auth_util.dart';
 import 'package:paedia/features/memorization/data/bible_books.dart';
 import 'package:paedia/features/memorization/data/memorization_models.dart';
 import 'package:paedia/features/memorization/data/memorization_reminder_settings.dart';
+import 'package:paedia/features/memorization/data/memorization_voice_settings.dart';
 import 'package:paedia/features/memorization/domain/recitation_grade.dart';
 import 'package:paedia/features/memorization/domain/scripture_ref.dart';
 import 'package:paedia/features/memorization/domain/session_composer.dart';
@@ -59,6 +60,21 @@ class _MemorizationSettingsScreenState
     await ref.read(memorizationRepositoryProvider).saveProgress(progress);
     ref.invalidate(memorizationPassageProvider);
     ref.invalidate(todayMemorizationSessionProvider);
+  }
+
+  Future<void> _saveVoiceSettings(
+    UserMemorizationProgress progress,
+    MemorizationVoiceSettings voiceSettings,
+  ) async {
+    await _save(progress.copyWith(voiceSettings: voiceSettings));
+  }
+
+  Future<void> _previewVoice(MemorizationVoiceSettings settings) async {
+    final tts = ref.read(memorizationTtsProvider);
+    await tts.speak(
+      'Blessed are the poor in spirit, for theirs is the kingdom of heaven.',
+      cacheKey: 'preview_${settings.voiceId}',
+    );
   }
 
   Future<void> _saveReminders(
@@ -312,6 +328,73 @@ class _MemorizationSettingsScreenState
                             },
                     );
                   }),
+                  const Divider(height: 32),
+                  Text(
+                    'Listen voice',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'AI voices are generated once per verse chunk and saved on your device for replay. Device voice uses your browser or phone speaker.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 8),
+                  SegmentedButton<MemorizationAudioMode>(
+                    segments: const [
+                      ButtonSegment(
+                        value: MemorizationAudioMode.ai,
+                        label: Text('AI voice'),
+                        icon: Icon(Icons.auto_awesome),
+                      ),
+                      ButtonSegment(
+                        value: MemorizationAudioMode.device,
+                        label: Text('Device'),
+                        icon: Icon(Icons.record_voice_over),
+                      ),
+                    ],
+                    selected: {progress.voiceSettings.mode},
+                    onSelectionChanged: uid.isEmpty
+                        ? null
+                        : (values) {
+                            _saveVoiceSettings(
+                              progress,
+                              progress.voiceSettings
+                                  .copyWith(mode: values.first),
+                            );
+                          },
+                  ),
+                  if (progress.voiceSettings.mode ==
+                      MemorizationAudioMode.ai) ...[
+                    const SizedBox(height: 12),
+                    ...kAiVoiceOptions.map((voice) {
+                      return RadioListTile<String>(
+                        title: Text(voice.label),
+                        subtitle: Text(voice.description),
+                        value: voice.id,
+                        groupValue: progress.voiceSettings.voiceId,
+                        onChanged: uid.isEmpty
+                            ? null
+                            : (value) {
+                                if (value == null) return;
+                                _saveVoiceSettings(
+                                  progress,
+                                  progress.voiceSettings
+                                      .copyWith(voiceId: value),
+                                );
+                              },
+                      );
+                    }),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: OutlinedButton.icon(
+                        onPressed: uid.isEmpty
+                            ? null
+                            : () => _previewVoice(progress.voiceSettings),
+                        icon: const Icon(Icons.play_arrow),
+                        label: const Text('Preview voice'),
+                      ),
+                    ),
+                  ],
                   const Divider(height: 32),
                   Text(
                     'Grading mode',

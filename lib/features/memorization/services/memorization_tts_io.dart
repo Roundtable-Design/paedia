@@ -21,7 +21,7 @@ class _IoMemorizationTts implements MemorizationTts {
   }
 
   @override
-  Future<void> speak(String text) async {
+  Future<void> speak(String text, {String? cacheKey}) async {
     await _ensureInit();
     await _tts.speak(text);
   }

@@ -28,7 +28,10 @@ class _ListenDrillState extends State<ListenDrill> {
   Future<void> _play() async {
     setState(() => _speaking = true);
     try {
-      await widget.tts.speak(widget.chunk.audioText);
+      await widget.tts.speak(
+        widget.chunk.audioText,
+        cacheKey: widget.chunk.id,
+      );
     } catch (_) {
       // Allow continuing even if TTS fails (e.g. browser blocked).
     }
@@ -57,7 +60,7 @@ class _ListenDrillState extends State<ListenDrill> {
           FilledButton.icon(
             onPressed: _speaking ? null : _play,
             icon: Icon(_speaking ? Icons.volume_up : Icons.play_arrow),
-            label: Text(_speaking ? 'Playing…' : 'Listen'),
+            label: Text(_speaking ? 'Preparing…' : 'Listen'),
           ),
         ],
       ),

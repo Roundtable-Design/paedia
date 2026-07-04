@@ -16,7 +16,7 @@ import '../../../helpers/test_app.dart';
 
 class _ImmediateTts implements MemorizationTts {
   @override
-  Future<void> speak(String text) async {}
+  Future<void> speak(String text, {String? cacheKey}) async {}
 
   @override
   Future<void> stop() async {}
