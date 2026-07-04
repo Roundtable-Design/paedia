@@ -1,17 +1,27 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'package:paedia/features/memorization/data/memorization_models.dart';
 import 'package:paedia/features/memorization/domain/scripture_ref.dart';
 
-/// Fetches scripture from bible-api.com (WEB, public domain).
+/// Fetches scripture via Paedia API proxy (YouVersion NIV).
 class BibleApiService {
-  BibleApiService({http.Client? client}) : _client = client ?? http.Client();
+  BibleApiService({http.Client? client, String? apiBaseUrl})
+      : _client = client ?? http.Client(),
+        _apiBaseUrl = apiBaseUrl ?? _defaultApiBase();
 
   final http.Client _client;
+  final String _apiBaseUrl;
 
-  static const _baseUrl = 'https://bible-api.com';
+  static String _defaultApiBase() {
+    if (kIsWeb) return Uri.base.origin;
+    return const String.fromEnvironment(
+      'GRADING_API_BASE',
+      defaultValue: 'https://staging.paedia.co',
+    );
+  }
 
   Future<MemorizationPassage> fetchPassage({
     required String passageId,
@@ -21,23 +31,34 @@ class BibleApiService {
     required int verseStart,
     required int verseEnd,
   }) async {
-    final query = verseStart == verseEnd
-        ? '$bookApiName+$chapter:$verseStart'
-        : '$bookApiName+$chapter:$verseStart-$verseEnd';
-    final uri = Uri.parse('$_baseUrl/$query');
+    final uri =
+        Uri.parse('$_apiBaseUrl/api/memorization/fetch-passage').replace(
+      queryParameters: {
+        'bookId': bookApiName,
+        'bookName': bookDisplayName,
+        'chapter': '$chapter',
+        'verseStart': '$verseStart',
+        'verseEnd': '$verseEnd',
+      },
+    );
+
     final response = await _client.get(uri);
     if (response.statusCode != 200) {
-      throw Exception('Bible API error ${response.statusCode}');
+      throw Exception(
+          'Bible API error ${response.statusCode}: ${response.body}');
     }
 
     final json = jsonDecode(response.body) as Map<String, dynamic>;
     final verses = json['verses'] as List<dynamic>? ?? [];
     if (verses.isEmpty) {
-      throw Exception('No verses returned for $query');
+      throw Exception(
+          'No verses returned for $bookDisplayName $chapter:$verseStart-$verseEnd');
     }
 
     final translation =
-        json['translation_name'] as String? ?? 'World English Bible';
+        json['translation_name'] as String? ?? 'New International Version';
+    final copyright = json['copyright'] as String? ??
+        'Scripture quotations marked NIV are from THE HOLY BIBLE, NEW INTERNATIONAL VERSION®. Copyright © 1973, 1978, 1984, 2011 by Biblica, Inc. Used by permission.';
     final chunks = <MemorizationChunk>[];
     var passageIndex = 0;
 
@@ -70,17 +91,14 @@ class BibleApiService {
       }
     }
 
-    final ref = parseVerseReference(chunks.first.verseReference);
-    final title = ref != null
-        ? '$bookDisplayName ${ref.chapter}:$verseStart${verseEnd != verseStart ? '-$verseEnd' : ''}'
-        : bookDisplayName;
+    final title = json['title'] as String? ??
+        '$bookDisplayName $chapter:$verseStart${verseEnd != verseStart ? '-$verseEnd' : ''}';
 
     return MemorizationPassage(
       passageId: passageId,
       title: title,
       translation: translation,
-      copyright:
-          'Scripture from $translation via bible-api.com (public domain).',
+      copyright: '$copyright\n\nScripture provided by YouVersion Platform.',
       chunks: chunks,
     );
   }
