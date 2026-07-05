@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 
 import 'package:paedia/features/memorization/data/bible_books.dart';
+import 'package:paedia/features/memorization/data/known_scripture.dart';
+import 'package:paedia/features/memorization/data/memorization_accountability_settings.dart';
+import 'package:paedia/features/memorization/data/memorization_preferences.dart';
 import 'package:paedia/features/memorization/data/memorization_reminder_settings.dart';
 import 'package:paedia/features/memorization/data/memorization_voice_settings.dart';
 import 'package:paedia/features/memorization/domain/recitation_grade.dart';
@@ -183,6 +186,9 @@ class UserMemorizationProgress {
     this.gradingMode = GradingMode.hybrid,
     this.reminderSettings = const MemorizationReminderSettings(),
     this.voiceSettings = const MemorizationVoiceSettings(),
+    this.preferences = const MemorizationPreferences(),
+    this.knownScriptures = const [],
+    this.accountabilitySettings = const MemorizationAccountabilitySettings(),
     this.onboardingComplete = false,
   });
 
@@ -197,6 +203,9 @@ class UserMemorizationProgress {
   final GradingMode gradingMode;
   final MemorizationReminderSettings reminderSettings;
   final MemorizationVoiceSettings voiceSettings;
+  final MemorizationPreferences preferences;
+  final List<KnownScripture> knownScriptures;
+  final MemorizationAccountabilitySettings accountabilitySettings;
   final bool onboardingComplete;
 
   UserMemorizationProgress copyWith({
@@ -210,6 +219,9 @@ class UserMemorizationProgress {
     GradingMode? gradingMode,
     MemorizationReminderSettings? reminderSettings,
     MemorizationVoiceSettings? voiceSettings,
+    MemorizationPreferences? preferences,
+    List<KnownScripture>? knownScriptures,
+    MemorizationAccountabilitySettings? accountabilitySettings,
     bool? onboardingComplete,
   }) {
     return UserMemorizationProgress(
@@ -226,6 +238,10 @@ class UserMemorizationProgress {
       gradingMode: gradingMode ?? this.gradingMode,
       reminderSettings: reminderSettings ?? this.reminderSettings,
       voiceSettings: voiceSettings ?? this.voiceSettings,
+      preferences: preferences ?? this.preferences,
+      knownScriptures: knownScriptures ?? this.knownScriptures,
+      accountabilitySettings:
+          accountabilitySettings ?? this.accountabilitySettings,
       onboardingComplete: onboardingComplete ?? this.onboardingComplete,
     );
   }

@@ -1,0 +1,73 @@
+# Upload-only lanes — Flutter builds happen in CI before these run.
+
+default_platform(:ios)
+
+def app_store_api_key
+  app_store_connect_api_key(
+    key_id: ENV.fetch("APP_STORE_CONNECT_API_KEY_ID"),
+    issuer_id: ENV.fetch("APP_STORE_CONNECT_ISSUER_ID"),
+    key_content: ENV.fetch("APP_STORE_CONNECT_API_KEY"),
+    is_key_content_base64: true
+  )
+end
+
+platform :ios do
+  desc "Upload IPA to TestFlight or App Store"
+  lane :upload do |options|
+    track = options.fetch(:track)
+    ipa_path = options.fetch(:ipa_path)
+    api_key = app_store_api_key
+
+    case track
+    when "internal"
+      upload_to_testflight(
+        api_key: api_key,
+        ipa: ipa_path,
+        distribute_external: false,
+        skip_waiting_for_build_processing: true
+      )
+    when "beta"
+      upload_to_testflight(
+        api_key: api_key,
+        ipa: ipa_path,
+        distribute_external: true,
+        skip_waiting_for_build_processing: true
+      )
+    when "production"
+      deliver(
+        api_key: api_key,
+        ipa: ipa_path,
+        submit_for_review: false,
+        automatic_release: false,
+        skip_metadata: true,
+        skip_screenshots: true
+      )
+    else
+      UI.user_error!("Unknown iOS track: #{track}")
+    end
+  end
+end
+
+platform :android do
+  desc "Upload AAB to Google Play"
+  lane :upload do |options|
+    track = options.fetch(:track)
+    aab_path = options.fetch(:aab_path)
+
+    play_track = case track
+                 when "internal" then "internal"
+                 when "beta" then "beta"
+                 when "production" then "production"
+                 else UI.user_error!("Unknown Android track: #{track}")
+                 end
+
+    release_status = track == "production" ? "draft" : "completed"
+
+    upload_to_play_store(
+      aab: aab_path,
+      track: play_track,
+      release_status: release_status,
+      json_key_data: ENV.fetch("PLAY_STORE_JSON")
+    )
+  end
+end

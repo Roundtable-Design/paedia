@@ -1,4 +1,4 @@
-.PHONY: ci ci-full format analyze test e2e integration-test fix-loop upload-symbols setup-automation
+.PHONY: ci ci-full format analyze test e2e integration-test fix-loop upload-symbols setup-automation release-mobile
 
 ci: format analyze test integration-test
 
@@ -28,3 +28,14 @@ fix-loop:
 
 setup-automation:
 	node scripts/setup-automation.mjs
+
+release-mobile:
+	@echo "Trigger mobile store release via GitHub Actions:"
+	@echo ""
+	@echo "  gh workflow run mobile-release.yml \\"
+	@echo "    -f platform=both \\"
+	@echo "    -f track=internal \\"
+	@echo "    -f version_name=1.0.3 \\"
+	@echo "    -f build_number=2"
+	@echo ""
+	@echo "See docs/RELEASE.md for secrets setup and track options."

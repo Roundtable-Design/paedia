@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:paedia/features/memorization/data/memorization_models.dart';
 import 'package:paedia/features/memorization/domain/drill_sequence.dart';
+import 'package:paedia/features/memorization/data/memorization_preferences.dart';
 import 'package:paedia/features/memorization/domain/mastery_gating.dart';
 import 'package:paedia/features/memorization/domain/recitation_grade.dart';
 import 'package:paedia/features/memorization/domain/srs_scheduler.dart';
@@ -38,6 +39,10 @@ class ChunkSessionFlow extends ConsumerStatefulWidget {
     this.showCumulativeChain = false,
     this.tts,
     this.gradingService,
+    this.enabledDrills,
+    this.onChunkRetry,
+    this.deepWorkMode = false,
+    this.passThreshold = DeepWorkPassThreshold.standard,
   });
 
   final MemorizationChunk chunk;
@@ -53,6 +58,10 @@ class ChunkSessionFlow extends ConsumerStatefulWidget {
   final bool showCumulativeChain;
   final MemorizationTts? tts;
   final RecitationGradingService? gradingService;
+  final Set<DrillType>? enabledDrills;
+  final VoidCallback? onChunkRetry;
+  final bool deepWorkMode;
+  final DeepWorkPassThreshold passThreshold;
 
   @override
   ConsumerState<ChunkSessionFlow> createState() => _ChunkSessionFlowState();
@@ -71,6 +80,7 @@ class _ChunkSessionFlowState extends ConsumerState<ChunkSessionFlow> {
     _steps = buildDrillSequence(
       masteryLevel: widget.masteryLevel,
       isReview: widget.isReview,
+      enabledDrills: widget.enabledDrills,
     );
   }
 
@@ -79,10 +89,12 @@ class _ChunkSessionFlowState extends ConsumerState<ChunkSessionFlow> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.chunk.id != widget.chunk.id ||
         oldWidget.masteryLevel != widget.masteryLevel ||
-        oldWidget.isReview != widget.isReview) {
+        oldWidget.isReview != widget.isReview ||
+        oldWidget.enabledDrills != widget.enabledDrills) {
       _steps = buildDrillSequence(
         masteryLevel: widget.masteryLevel,
         isReview: widget.isReview,
+        enabledDrills: widget.enabledDrills,
       );
       _stepIndex = 0;
       _showSrs = false;
@@ -100,11 +112,27 @@ class _ChunkSessionFlowState extends ConsumerState<ChunkSessionFlow> {
   }
 
   Future<void> _onSrsRated(SrsRating rating) async {
-    await ref.read(memorizationRepositoryProvider).recordSrsRating(
-          uid: widget.uid,
-          chunkId: widget.chunk.id,
-          rating: rating,
-        );
+    if (widget.deepWorkMode &&
+        rating == SrsRating.again &&
+        widget.onChunkRetry != null) {
+      widget.onChunkRetry!();
+      return;
+    }
+
+    if (!widget.chunk.id.startsWith('known:')) {
+      await ref.read(memorizationRepositoryProvider).recordSrsRating(
+            uid: widget.uid,
+            chunkId: widget.chunk.id,
+            rating: rating,
+          );
+    } else {
+      final knownId = widget.chunk.id.replaceFirst('known:', '');
+      await ref.read(memorizationRepositoryProvider).recordKnownScriptureRating(
+            uid: widget.uid,
+            knownId: knownId,
+            rating: rating,
+          );
+    }
     if (!mounted) return;
     if (widget.showCumulativeChain && widget.chainChunks.isNotEmpty) {
       setState(() {

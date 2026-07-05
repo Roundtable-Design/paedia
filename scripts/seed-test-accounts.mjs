@@ -175,7 +175,20 @@ async function patchUserDoc(idToken, uid, profile) {
   }
 }
 
-async function patchGroupDoc(idToken, memberUids) {
+async function patchGroupDoc(idToken, memberUids, facilitatorUid) {
+  const rolesFields = {};
+  for (const uid of memberUids) {
+    rolesFields[uid] = {
+      stringValue: uid === facilitatorUid ? 'facilitator' : 'member',
+    };
+  }
+
+  const mainstayFields = {};
+  const membersForMainstay = memberUids.filter((uid) => uid !== facilitatorUid);
+  if (membersForMainstay.length > 0) {
+    mainstayFields[membersForMainstay[0]] = { stringValue: facilitatorUid };
+  }
+
   const fields = {
     groupName: { stringValue: GROUP_NAME },
     usersIDs: {
@@ -183,6 +196,8 @@ async function patchGroupDoc(idToken, memberUids) {
         values: memberUids.map((uid) => ({ stringValue: uid })),
       },
     },
+    roles: { mapValue: { fields: rolesFields } },
+    mainstays: { mapValue: { fields: mainstayFields } },
     keyDates: {
       arrayValue: {
         values: [
@@ -207,7 +222,7 @@ async function patchGroupDoc(idToken, memberUids) {
     },
   };
 
-  const maskPaths = ['groupName', 'usersIDs', 'keyDates'];
+  const maskPaths = ['groupName', 'usersIDs', 'roles', 'mainstays', 'keyDates'];
   const patchUrl =
     `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}` +
     `/databases/(default)/documents/groups/${GROUP_ID}?` +
@@ -273,7 +288,8 @@ async function main() {
       'dev+paedia-group@round-table.co.uk',
       password,
     );
-    await patchGroupDoc(idToken, memberUids);
+    const facilitatorUid = uidsByEmail['dev+paedia-group@round-table.co.uk'];
+    await patchGroupDoc(idToken, memberUids, facilitatorUid);
     console.log('done');
   }
 

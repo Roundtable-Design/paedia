@@ -31,11 +31,15 @@ class SessionChunk {
     required this.chunkId,
     required this.isReview,
     required this.isNew,
+    this.knownScriptureId,
   });
 
   final String chunkId;
   final bool isReview;
   final bool isNew;
+  final String? knownScriptureId;
+
+  bool get isKnownScriptureReview => knownScriptureId != null;
 }
 
 /// Composed daily session queue.
@@ -70,13 +74,23 @@ ComposedSession composeSession({
   required List<String> dueReviewChunkIds,
   required List<String> newChunkIds,
   required String currentVerseReference,
+  List<String> dueKnownScriptureIds = const [],
+  int maxKnownReviews = 5,
   DateTime? now,
 }) {
   final maxReviews = maxReviewsForPreset(preset);
   final reviews = dueReviewChunkIds.take(maxReviews).toList();
+  final knownReviews = dueKnownScriptureIds.take(maxKnownReviews).toList();
   final newChunks = newChunkIds;
 
   final chunks = <SessionChunk>[
+    for (final id in knownReviews)
+      SessionChunk(
+        chunkId: 'known:$id',
+        isReview: true,
+        isNew: false,
+        knownScriptureId: id,
+      ),
     for (final id in reviews)
       SessionChunk(chunkId: id, isReview: true, isNew: false),
     for (final id in newChunks)
@@ -85,7 +99,7 @@ ComposedSession composeSession({
 
   return ComposedSession(
     chunks: chunks,
-    includesCumulativeChain: chunks.isNotEmpty,
+    includesCumulativeChain: chunks.any((c) => !c.isKnownScriptureReview),
     estimatedMinutes: estimatedMinutesForPreset(preset),
     currentVerseReference: currentVerseReference,
   );

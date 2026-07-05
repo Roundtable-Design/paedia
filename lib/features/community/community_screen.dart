@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:paedia/features/memorization/data/memorization_firestore_sync.dart';
+import 'package:paedia/features/memorization/presentation/memorization_providers.dart';
+import '/auth/firebase_auth/auth_util.dart';
 import '/flutter_flow/flutter_flow_util.dart';
 import '/pages/users/users_widget.dart';
 import '/backend/backend.dart';
@@ -22,8 +25,28 @@ final communityMembersProvider =
   },
 );
 
-class CommunityScreen extends ConsumerWidget {
+class CommunityScreen extends ConsumerStatefulWidget {
   const CommunityScreen({super.key});
+
+  @override
+  ConsumerState<CommunityScreen> createState() => _CommunityScreenState();
+}
+
+class _CommunityScreenState extends ConsumerState<CommunityScreen>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabController;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 2, vsync: this);
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
 
   Future<void> _refresh(WidgetRef ref, List<String>? memberIds) async {
     ref.invalidate(communityGroupProvider);
@@ -34,12 +57,28 @@ class CommunityScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final groupAsync = ref.watch(communityGroupProvider);
     final theme = Theme.of(context);
+    final uid = currentUserUid;
 
     return Scaffold(
       backgroundColor: theme.colorScheme.surface,
+      appBar: groupAsync.maybeWhen(
+        data: (group) => group != null && group.isFacilitator(uid)
+            ? AppBar(
+                title: Text(group.name),
+                bottom: TabBar(
+                  controller: _tabController,
+                  tabs: const [
+                    Tab(text: 'Members'),
+                    Tab(text: 'Mainstay overview'),
+                  ],
+                ),
+              )
+            : null,
+        orElse: () => null,
+      ),
       body: SafeArea(
         child: groupAsync.when(
           loading: () => ContentSkeleton.listTiles(count: 6),
@@ -64,37 +103,46 @@ class CommunityScreen extends ConsumerWidget {
             }
             return RefreshIndicator(
               onRefresh: () => _refresh(ref, group.memberIds),
-              child: CustomScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                slivers: [
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                    sliver: SliverToBoxAdapter(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(group.name,
-                              style: theme.textTheme.headlineSmall),
-                          const SizedBox(height: 8),
-                          Text(
-                            '${group.memberIds.length} members',
-                            style: theme.textTheme.bodyMedium,
+              child: group.isFacilitator(uid)
+                  ? TabBarView(
+                      controller: _tabController,
+                      children: [
+                        _GroupMembersTab(group: group),
+                        _MainstayOverviewTab(group: group),
+                      ],
+                    )
+                  : CustomScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      slivers: [
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                          sliver: SliverToBoxAdapter(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(group.name,
+                                    style: theme.textTheme.headlineSmall),
+                                const SizedBox(height: 8),
+                                Text(
+                                  '${group.memberIds.length} members',
+                                  style: theme.textTheme.bodyMedium,
+                                ),
+                                const SizedBox(height: 16),
+                                _GroupKeyDatesCard(group: group),
+                                const SizedBox(height: 16),
+                                Text('Members',
+                                    style: theme.textTheme.titleMedium),
+                                const SizedBox(height: 8),
+                              ],
+                            ),
                           ),
-                          const SizedBox(height: 16),
-                          _GroupKeyDatesCard(group: group),
-                          const SizedBox(height: 16),
-                          Text('Members', style: theme.textTheme.titleMedium),
-                          const SizedBox(height: 8),
-                        ],
-                      ),
+                        ),
+                        SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: _MembersList(memberIds: group.memberIds),
+                        ),
+                      ],
                     ),
-                  ),
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: _MembersList(memberIds: group.memberIds),
-                  ),
-                ],
-              ),
             );
           },
         ),
@@ -411,6 +459,102 @@ class _MembersList extends ConsumerWidget {
                   }.withoutNulls,
                 );
               },
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _GroupMembersTab extends StatelessWidget {
+  const _GroupMembersTab({required this.group});
+
+  final PaediaGroup group;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${group.memberIds.length} members',
+                  style: theme.textTheme.bodyMedium,
+                ),
+                const SizedBox(height: 16),
+                _GroupKeyDatesCard(group: group),
+                const SizedBox(height: 16),
+                Text('Members', style: theme.textTheme.titleMedium),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
+        ),
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: _MembersList(memberIds: group.memberIds),
+        ),
+      ],
+    );
+  }
+}
+
+class _MainstayOverviewTab extends ConsumerWidget {
+  const _MainstayOverviewTab({required this.group});
+
+  final PaediaGroup group;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sync = MemorizationFirestoreSync();
+    final pairs = group.mainstays.entries.toList();
+
+    if (pairs.isEmpty) {
+      return const Center(
+        child: EmptyState(
+          icon: Icons.supervisor_account_outlined,
+          title: 'No mainstay pairs',
+          message: 'Assign mainstays in group settings when available.',
+        ),
+      );
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.all(16),
+      itemCount: pairs.length,
+      separatorBuilder: (_, __) => const Divider(),
+      itemBuilder: (context, index) {
+        final memberUid = pairs[index].key;
+        final mainstayUid = pairs[index].value;
+        return FutureBuilder<Map<String, dynamic>?>(
+          future: sync.fetchSharedSummary(memberUid),
+          builder: (context, snapshot) {
+            final summary = snapshot.data;
+            return ListTile(
+              title: Text('Member ${memberUid.substring(0, 8)}'),
+              subtitle: Text('Mainstay ${mainstayUid.substring(0, 8)}'),
+              trailing: summary == null
+                  ? const Text('Not sharing')
+                  : Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          '${(summary['completionPercent'] as num?)?.toStringAsFixed(0) ?? '0'}%',
+                        ),
+                        Text(
+                          '${summary['currentStreak'] ?? 0} day streak',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
             );
           },
         );

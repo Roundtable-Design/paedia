@@ -1,0 +1,2 @@
+app_identifier("com.paedia.app")
+package_name("com.paedia.app")

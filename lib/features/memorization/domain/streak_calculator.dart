@@ -35,9 +35,10 @@ DateTime _dateOnly(DateTime dt) => DateTime(dt.year, dt.month, dt.day);
 StreakState updateStreak(
   StreakState streak,
   DateTime sessionDate,
-  Duration sessionDuration,
-) {
-  if (sessionDuration < minimumSessionDuration) {
+  Duration sessionDuration, {
+  bool streakEnabled = true,
+}) {
+  if (!streakEnabled || sessionDuration < minimumSessionDuration) {
     return streak;
   }
 
@@ -51,12 +52,17 @@ StreakState updateStreak(
   }
 
   var current = streak.current;
+  var freezes = streak.freezesRemaining;
+
   if (last == null) {
     current = 1;
   } else {
     final gap = today.difference(last).inDays;
     if (gap == 1) {
       current = streak.current + 1;
+    } else if (gap == 2 && freezes > 0) {
+      current = streak.current + 1;
+      freezes -= 1;
     } else if (gap > 1) {
       current = 1;
     }
@@ -67,5 +73,6 @@ StreakState updateStreak(
     current: current,
     longest: longest,
     lastSessionDate: today,
+    freezesRemaining: freezes,
   );
 }

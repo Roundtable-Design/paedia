@@ -37,7 +37,19 @@ class _MemorizationTodayScreenState
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _checkReminders());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkReminders();
+      _checkOnboarding();
+    });
+  }
+
+  void _checkOnboarding() {
+    final progress = ref.read(memorizationProgressProvider).value;
+    if (progress != null &&
+        !progress.onboardingComplete &&
+        mounted) {
+      context.go('/memorize/onboarding');
+    }
   }
 
   @override
@@ -197,13 +209,23 @@ class _MemorizationTodayScreenState
         error: (e, _) => Center(child: Text('Could not load passage: $e')),
         data: (passage) {
           if (_sessionComplete) {
+            final streakEnabled = progressAsync.maybeWhen(
+              data: (p) => p.preferences.streakEnabled,
+              orElse: () => true,
+            );
             final streak = progressAsync.maybeWhen(
               data: (p) => p.streak.current,
+              orElse: () => 0,
+            );
+            final longest = progressAsync.maybeWhen(
+              data: (p) => p.streak.longest,
               orElse: () => 0,
             );
             return _SessionSummary(
               practicedCount: _practicedChunkIds.length,
               streak: streak,
+              longestStreak: longest,
+              streakEnabled: streakEnabled,
               onDone: () => setState(() {
                 _sessionStarted = false;
                 _sessionComplete = false;
@@ -214,16 +236,30 @@ class _MemorizationTodayScreenState
 
           if (_sessionStarted && _activeSession != null) {
             final sessionChunk = _activeSession!.chunks[_chunkIndex];
-            final chunk = passage.chunkById(sessionChunk.chunkId);
+            final progress = progressAsync.value;
+            final repo = ref.read(memorizationRepositoryProvider);
+
+            MemorizationChunk? chunk;
+            if (sessionChunk.knownScriptureId != null && progress != null) {
+              final known = repo.knownScriptureById(
+                progress,
+                sessionChunk.knownScriptureId!,
+              );
+              chunk =
+                  known != null ? repo.chunkFromKnownScripture(known) : null;
+            } else {
+              chunk = passage.chunkById(sessionChunk.chunkId);
+            }
+
             if (chunk == null) {
               return const Center(child: Text('Chunk not found'));
             }
-            final progress = progressAsync.value;
             final mastery =
                 progress?.chunkProgress[chunk.id]?.masteryLevel ?? 0;
             final uid = currentUserUid;
             final isLastChunk =
                 _chunkIndex == _activeSession!.chunks.length - 1;
+            final prefs = progress?.preferences;
 
             return ChunkSessionFlow(
               key: ValueKey(chunk.id),
@@ -234,11 +270,15 @@ class _MemorizationTodayScreenState
               uid: uid,
               chunkIndex: _chunkIndex,
               chunkCount: _activeSession!.chunks.length,
-              showCumulativeChain:
-                  _activeSession!.includesCumulativeChain && isLastChunk,
+              enabledDrills: prefs?.enabledDrills,
+              showCumulativeChain: sessionChunk.isKnownScriptureReview
+                  ? false
+                  : _activeSession!.includesCumulativeChain && isLastChunk,
               chainChunks: _chainChunks(passage, _activeSession!),
               throughReference: _activeSession!.currentVerseReference,
-              onChunkComplete: () => _onChunkComplete(chunk.id),
+              onChunkComplete: () => _onChunkComplete(
+                sessionChunk.knownScriptureId ?? chunk!.id,
+              ),
             );
           }
 
@@ -250,6 +290,7 @@ class _MemorizationTodayScreenState
               session: session,
               progress: progressAsync.value,
               onStart: () => _startSession(session),
+              onDeepWork: () => context.push('/memorize/deep-work'),
             ),
           );
         },
@@ -281,18 +322,26 @@ class _TodayHome extends StatelessWidget {
     required this.session,
     required this.progress,
     required this.onStart,
+    required this.onDeepWork,
   });
 
   final MemorizationPassage passage;
   final ComposedSession session;
   final UserMemorizationProgress? progress;
   final VoidCallback onStart;
+  final VoidCallback onDeepWork;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final streakEnabled = progress?.preferences.streakEnabled ?? true;
     final streak = progress?.streak.current ?? 0;
+    final longest = progress?.streak.longest ?? 0;
+    final lastPracticed = progress?.streak.lastSessionDate;
     final completion = progress?.passageCompletionPercent(passage) ?? 0;
+    final knownDue = session.chunks
+        .where((c) => c.isKnownScriptureReview)
+        .length;
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -305,16 +354,34 @@ class _TodayHome extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 16),
-        Row(
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
           children: [
-            _StatChip(label: 'Streak', value: '$streak days'),
-            const SizedBox(width: 8),
+            if (streakEnabled)
+              _StatChip(label: 'Streak', value: '$streak days'),
+            if (streakEnabled && longest > 0)
+              _StatChip(label: 'Best', value: '$longest days'),
             _StatChip(
               label: 'Progress',
               value: '${completion.toStringAsFixed(0)}%',
             ),
           ],
         ),
+        if (streakEnabled && lastPracticed != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Last practiced: ${_formatDate(lastPracticed)}',
+            style: theme.textTheme.bodySmall,
+          ),
+        ],
+        if (!streakEnabled) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Streak tracking is off — enable in Settings.',
+            style: theme.textTheme.bodySmall,
+          ),
+        ],
         const SizedBox(height: 16),
         LinearProgressIndicator(value: completion / 100),
         const SizedBox(height: 24),
@@ -330,14 +397,25 @@ class _TodayHome extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: onDeepWork,
+          icon: const Icon(Icons.fitness_center),
+          label: const Text('Deep work marathon'),
+        ),
+        const SizedBox(height: 12),
         Text(
           '${session.chunks.length} chunks queued '
-          '(${session.chunks.where((c) => c.isReview).length} reviews, '
+          '(${session.chunks.where((c) => c.isReview && !c.isKnownScriptureReview).length} passage reviews, '
+          '${knownDue} known reviews, '
           '${session.chunks.where((c) => c.isNew).length} new)',
           style: theme.textTheme.bodySmall,
         ),
       ],
     );
+  }
+
+  String _formatDate(DateTime date) {
+    return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
   }
 }
 
@@ -360,11 +438,15 @@ class _SessionSummary extends StatelessWidget {
   const _SessionSummary({
     required this.practicedCount,
     required this.streak,
+    required this.longestStreak,
+    required this.streakEnabled,
     required this.onDone,
   });
 
   final int practicedCount;
   final int streak;
+  final int longestStreak;
+  final bool streakEnabled;
   final VoidCallback onDone;
 
   @override
@@ -386,7 +468,11 @@ class _SessionSummary extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text('$practicedCount chunks practiced'),
-          Text('$streak day streak'),
+          if (streakEnabled) ...[
+            Text('$streak day streak'),
+            if (longestStreak > streak)
+              Text('Personal best: $longestStreak days'),
+          ],
           const SizedBox(height: 24),
           FilledButton(onPressed: onDone, child: const Text('Back to home')),
         ],

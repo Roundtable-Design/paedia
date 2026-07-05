@@ -7,11 +7,19 @@ import 'package:paedia/features/memorization/data/bible_books.dart';
 import 'package:paedia/features/memorization/data/memorization_models.dart';
 import 'package:paedia/features/memorization/data/memorization_reminder_settings.dart';
 import 'package:paedia/features/memorization/data/memorization_voice_settings.dart';
+import 'package:paedia/features/memorization/data/memorization_preferences.dart';
+import 'package:paedia/features/memorization/data/known_scripture.dart';
+import 'package:paedia/features/memorization/domain/mastery_gating.dart';
+import 'package:paedia/features/memorization/domain/streak_calculator.dart';
 import 'package:paedia/features/memorization/domain/recitation_grade.dart';
 import 'package:paedia/features/memorization/domain/scripture_ref.dart';
 import 'package:paedia/features/memorization/domain/session_composer.dart';
 import 'package:paedia/features/memorization/presentation/memorization_providers.dart';
 import 'package:paedia/features/memorization/services/memorization_reminder_service.dart';
+import 'package:paedia/features/memorization/presentation/memorization_onboarding_screen.dart';
+import 'package:paedia/features/memorization/services/bible_api_service.dart';
+import '/core/providers/repositories_provider.dart';
+import '/data/models/group.dart';
 import 'package:paedia/shared/layout/readable_content_width.dart';
 
 /// Settings for scripture memorization (passage, pace, grading).
@@ -96,6 +104,30 @@ class _MemorizationSettingsScreenState
     if (entry.id == 'custom') {
       await _save(progress.copyWith(selectedPassageId: 'custom'));
       return;
+    }
+
+    if (progress.chunkProgress.isNotEmpty &&
+        progress.selectedPassageId != entry.id) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Change passage?'),
+          content: const Text(
+            'Switching passages will clear your progress for the current passage.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Change'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
     }
 
     final startRef = entry.source == PassageSourceType.bibleApi
@@ -314,7 +346,7 @@ class _MemorizationSettingsScreenState
                   const SizedBox(height: 8),
                   ...SessionPreset.values.map((preset) {
                     return RadioListTile<SessionPreset>(
-                      title: Text(preset.name),
+                      title: Text(sessionPresetLabel(preset.name)),
                       subtitle: Text(
                         '~${estimatedMinutesForPreset(preset)} min',
                       ),
@@ -525,6 +557,98 @@ class _MemorizationSettingsScreenState
                         ),
                     ],
                   ),
+                  const Divider(height: 32),
+                  _SettingsSection(
+                    title: 'Daily practice',
+                    children: [
+                      SwitchListTile(
+                        title: const Text('Track daily streak'),
+                        subtitle: Text(
+                          'Sessions of at least ${minimumSessionDuration.inMinutes} min count. '
+                          '${progress.streak.freezesRemaining} freeze(s) left this month.',
+                        ),
+                        value: progress.preferences.streakEnabled,
+                        onChanged: uid.isEmpty
+                            ? null
+                            : (v) => _save(
+                                  progress.copyWith(
+                                    preferences: progress.preferences
+                                        .copyWith(streakEnabled: v),
+                                  ),
+                                ),
+                      ),
+                      ListTile(
+                        title: const Text('Session preview'),
+                        subtitle: Text(
+                          '${sessionPresetLabel(progress.sessionPreset.name)} · '
+                          '${progress.learningPaceVersesPerDay} new verse(s)/session',
+                        ),
+                      ),
+                    ],
+                  ),
+                  _SettingsSection(
+                    title: 'Drills & grading',
+                    children: [
+                      for (final drill
+                          in MemorizationPreferences.kDefaultEnabledDrills)
+                        CheckboxListTile(
+                          title: Text(drill.name),
+                          subtitle: Text(drillTypeDescription(drill)),
+                          value: progress.preferences.enabledDrills
+                              .contains(drill),
+                          onChanged: uid.isEmpty
+                              ? null
+                              : (checked) {
+                                  final drills = Set<DrillType>.from(
+                                    progress.preferences.enabledDrills,
+                                  );
+                                  if (checked == true) {
+                                    drills.add(drill);
+                                  } else {
+                                    drills.remove(drill);
+                                  }
+                                  if (drills.isEmpty) return;
+                                  _save(
+                                    progress.copyWith(
+                                      preferences: progress.preferences
+                                          .copyWith(enabledDrills: drills),
+                                    ),
+                                  );
+                                },
+                        ),
+                    ],
+                  ),
+                  _KnownScripturesSection(
+                    progress: progress,
+                    uid: uid,
+                    onSave: _save,
+                  ),
+                  _AccountabilitySection(
+                    progress: progress,
+                    uid: uid,
+                    onSave: _save,
+                  ),
+                  _SettingsSection(
+                    title: 'Advanced',
+                    children: [
+                      ListTile(
+                        leading: const Icon(Icons.replay),
+                        title: const Text('Replay setup wizard'),
+                        onTap: uid.isEmpty
+                            ? null
+                            : () => context.push(
+                                  MemorizationOnboardingScreen.routePath,
+                                ),
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.delete_outline),
+                        title: const Text('Clear local progress'),
+                        onTap: uid.isEmpty
+                            ? null
+                            : () => _confirmClearProgress(progress),
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ),
@@ -556,6 +680,43 @@ class _MemorizationSettingsScreenState
       initialTime: TimeOfDay(hour: hour, minute: minute),
     );
     if (picked != null) onPicked(picked.hour, picked.minute);
+  }
+
+  Future<void> _confirmClearProgress(UserMemorizationProgress progress) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Clear progress?'),
+        content: const Text(
+          'This removes all local memorization progress for this device.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Clear'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await _save(
+      UserMemorizationProgress(uid: progress.uid).copyWith(
+        onboardingComplete: progress.onboardingComplete,
+        preferences: progress.preferences,
+        reminderSettings: progress.reminderSettings,
+        voiceSettings: progress.voiceSettings,
+      ),
+    );
+    ref.invalidate(memorizationPassageProvider);
+    ref.invalidate(todayMemorizationSessionProvider);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Local progress cleared')),
+    );
   }
 }
 
@@ -724,6 +885,261 @@ class _MarkThroughVerseButtonState extends State<_MarkThroughVerseButton> {
         FilledButton.tonal(
           onPressed: widget.enabled ? () => widget.onMark(_selected) : null,
           child: const Text('Mark known'),
+        ),
+      ],
+    );
+  }
+}
+
+class _SettingsSection extends StatelessWidget {
+  const _SettingsSection({required this.title, required this.children});
+
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 16),
+      child: ExpansionTile(
+        initiallyExpanded: true,
+        title: Text(title, style: Theme.of(context).textTheme.titleSmall),
+        children: children,
+      ),
+    );
+  }
+}
+
+class _KnownScripturesSection extends ConsumerStatefulWidget {
+  const _KnownScripturesSection({
+    required this.progress,
+    required this.uid,
+    required this.onSave,
+  });
+
+  final UserMemorizationProgress progress;
+  final String uid;
+  final Future<void> Function(UserMemorizationProgress) onSave;
+
+  @override
+  ConsumerState<_KnownScripturesSection> createState() =>
+      _KnownScripturesSectionState();
+}
+
+class _KnownScripturesSectionState extends ConsumerState<_KnownScripturesSection> {
+  final _referenceController = TextEditingController();
+  var _cadence = ReviewCadence.weekly;
+  var _adding = false;
+
+  @override
+  void dispose() {
+    _referenceController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _addKnown() async {
+    final refText = _referenceController.text.trim();
+    if (refText.isEmpty || widget.uid.isEmpty) return;
+    setState(() => _adding = true);
+    try {
+      final parsed = parseScriptureReference(refText);
+      if (parsed == null) throw const FormatException('Invalid reference');
+      final passage = await BibleApiService().fetchPassage(
+        passageId: 'settings_known',
+        bookApiName: parsed.bookId,
+        bookDisplayName: parsed.bookName,
+        chapter: parsed.chapter,
+        verseStart: parsed.verseStart,
+        verseEnd: parsed.verseEnd ?? parsed.verseStart,
+      );
+      final text = passage.chunks.map((c) => c.text).join(' ');
+      await ref.read(memorizationRepositoryProvider).addKnownScripture(
+            uid: widget.uid,
+            reference: refText,
+            text: text,
+            cadence: _cadence,
+          );
+      _referenceController.clear();
+      ref.invalidate(memorizationProgressProvider);
+      ref.invalidate(todayMemorizationSessionProvider);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Added $refText')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not add: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _adding = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final known = widget.progress.knownScriptures;
+    return _SettingsSection(
+      title: 'Known scriptures',
+      children: [
+        if (known.isEmpty)
+          const ListTile(
+            subtitle: Text('No known scriptures yet.'),
+          ),
+        for (final entry in known)
+          ListTile(
+            title: Text(entry.reference),
+            subtitle: Text(reviewCadenceLabel(entry.cadence)),
+            trailing: IconButton(
+              icon: const Icon(Icons.delete_outline),
+              onPressed: widget.uid.isEmpty
+                  ? null
+                  : () async {
+                      await ref
+                          .read(memorizationRepositoryProvider)
+                          .removeKnownScripture(
+                            uid: widget.uid,
+                            knownId: entry.id,
+                          );
+                      ref.invalidate(memorizationProgressProvider);
+                    },
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            children: [
+              TextField(
+                controller: _referenceController,
+                decoration: const InputDecoration(
+                  labelText: 'Add by reference',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 8),
+              DropdownMenu<ReviewCadence>(
+                initialSelection: _cadence,
+                dropdownMenuEntries: ReviewCadence.values
+                    .where((c) => c != ReviewCadence.custom)
+                    .map(
+                      (c) => DropdownMenuEntry(
+                        value: c,
+                        label: reviewCadenceLabel(c),
+                      ),
+                    )
+                    .toList(),
+                onSelected: (v) {
+                  if (v != null) setState(() => _cadence = v);
+                },
+              ),
+              const SizedBox(height: 8),
+              FilledButton(
+                onPressed: _adding || widget.uid.isEmpty ? null : _addKnown,
+                child: _adding
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Add scripture'),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _AccountabilitySection extends ConsumerWidget {
+  const _AccountabilitySection({
+    required this.progress,
+    required this.uid,
+    required this.onSave,
+  });
+
+  final UserMemorizationProgress progress;
+  final String uid;
+  final Future<void> Function(UserMemorizationProgress) onSave;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = progress.accountabilitySettings;
+    final groupsRepo = ref.watch(groupsRepositoryProvider);
+
+    return _SettingsSection(
+      title: 'Accountability',
+      children: [
+        SwitchListTile(
+          title: const Text('Share progress with mainstay'),
+          subtitle: const Text(
+            'Your mainstay can see passage title, completion %, and streak.',
+          ),
+          value: settings.shareWithMainstay,
+          onChanged: uid.isEmpty
+              ? null
+              : (v) => onSave(
+                    progress.copyWith(
+                      accountabilitySettings:
+                          settings.copyWith(shareWithMainstay: v),
+                    ),
+                  ),
+        ),
+        StreamBuilder<PaediaGroup?>(
+          stream: groupsRepo.watchCurrentUserGroup(),
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const ListTile(
+                title: Text('Mainstay'),
+                subtitle: Text('Loading group…'),
+              );
+            }
+            final group = snapshot.data;
+            if (group == null) {
+              return const ListTile(
+                title: Text('Mainstay'),
+                subtitle: Text('No group assigned.'),
+              );
+            }
+            final candidates =
+                group.memberIds.where((id) => id != uid).toList();
+            if (candidates.isEmpty) {
+              return const ListTile(
+                title: Text('Mainstay'),
+                subtitle: Text('No other members in your group.'),
+              );
+            }
+            return ListTile(
+              title: const Text('Mainstay'),
+              subtitle: Text(
+                settings.mainstayUid == null
+                    ? 'Choose a group member'
+                    : 'Selected',
+              ),
+              trailing: DropdownMenu<String>(
+                initialSelection: settings.mainstayUid,
+                dropdownMenuEntries: [
+                  for (final memberId in candidates)
+                    DropdownMenuEntry(
+                      value: memberId,
+                      label: memberId.substring(0, 8),
+                    ),
+                ],
+                onSelected: uid.isEmpty
+                    ? null
+                    : (v) => onSave(
+                          progress.copyWith(
+                            accountabilitySettings: settings.copyWith(
+                              mainstayUid: v,
+                              clearMainstay: v == null,
+                            ),
+                          ),
+                        ),
+              ),
+            );
+          },
         ),
       ],
     );

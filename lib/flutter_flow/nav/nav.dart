@@ -34,6 +34,8 @@ import '/features/reflections/reflections_screen.dart';
 import '/features/memorization/presentation/memorization_today_screen.dart';
 import '/features/memorization/presentation/memorization_settings_screen.dart';
 import '/features/memorization/presentation/memorization_heatmap_screen.dart';
+import '/features/memorization/presentation/memorization_onboarding_screen.dart';
+import '/features/memorization/presentation/deep_work_session_screen.dart';
 import '/features/memorization/presentation/earbud_mode_screen.dart';
 import '/index.dart';
 
@@ -266,6 +268,22 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) {
                       pageBuilder: (context, state) => buildPage(
                         state,
                         const MemorizationHeatmapScreen(),
+                      ),
+                    ),
+                    GoRoute(
+                      path: 'onboarding',
+                      name: MemorizationOnboardingScreen.routeName,
+                      pageBuilder: (context, state) => buildPage(
+                        state,
+                        const MemorizationOnboardingScreen(),
+                      ),
+                    ),
+                    GoRoute(
+                      path: 'deep-work',
+                      name: DeepWorkSessionScreen.routeName,
+                      pageBuilder: (context, state) => buildPage(
+                        state,
+                        const DeepWorkSessionScreen(),
                       ),
                     ),
                     GoRoute(

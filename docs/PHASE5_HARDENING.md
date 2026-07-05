@@ -43,9 +43,9 @@ Product events (login, onboarding, tab changes, PDF export) via `firebase_analyt
 
 ## Release pipeline
 
-- CI already runs analyze + test on push.
-- Add tagged builds for APK/IPA/web artifact upload.
-- Optional: Fastlane for TestFlight / Play internal track.
+- CI runs analyze + test on push.
+- **Mobile store auto-push** — on-demand via [`.github/workflows/mobile-release.yml`](../.github/workflows/mobile-release.yml) (`workflow_dispatch`). See [RELEASE.md](RELEASE.md#automated-release-recommended).
+- Fastlane handles TestFlight / Play Store uploads after Flutter builds in CI.
 
 ## Legacy cleanup
 

@@ -17,8 +17,13 @@ class MemorizationTodayCard extends ConsumerWidget {
 
     final progress = ref.watch(memorizationProgressProvider);
     final session = ref.watch(todayMemorizationSessionProvider);
+    final passage = ref.watch(memorizationPassageProvider);
     final theme = Theme.of(context);
 
+    final streakEnabled = progress.maybeWhen(
+      data: (p) => p.preferences.streakEnabled,
+      orElse: () => true,
+    );
     final streak = progress.maybeWhen(
       data: (p) => p.streak.current,
       orElse: () => 0,
@@ -26,6 +31,14 @@ class MemorizationTodayCard extends ConsumerWidget {
     final minutes = session.maybeWhen(
       data: (s) => s.estimatedMinutes,
       orElse: () => 8,
+    );
+    final passageTitle = passage.maybeWhen(
+      data: (p) => p.title,
+      orElse: () => 'Your passage',
+    );
+    final remindersOn = progress.maybeWhen(
+      data: (p) => p.reminderSettings.enabled,
+      orElse: () => false,
     );
 
     return Card(
@@ -51,18 +64,26 @@ class MemorizationTodayCard extends ConsumerWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                'Sermon on the Mount — experimental',
+                passageTitle,
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
                 ),
               ),
+              if (!remindersOn) ...[
+                const SizedBox(height: 4),
+                TextButton(
+                  onPressed: () => context.push('/memorize/settings'),
+                  child: const Text('Turn on daily reminders'),
+                ),
+              ],
               const SizedBox(height: 12),
               Row(
                 children: [
-                  Chip(
-                    label: Text('$streak day streak'),
-                    visualDensity: VisualDensity.compact,
-                  ),
+                  if (streakEnabled)
+                    Chip(
+                      label: Text('$streak day streak'),
+                      visualDensity: VisualDensity.compact,
+                    ),
                   const Spacer(),
                   FilledButton(
                     onPressed: () => context.go('/memorize'),

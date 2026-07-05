@@ -4,7 +4,11 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:paedia/features/memorization/data/bible_books.dart';
+import 'package:paedia/features/memorization/data/known_scripture.dart';
+import 'package:paedia/features/memorization/data/memorization_accountability_settings.dart';
+import 'package:paedia/features/memorization/data/memorization_firestore_sync.dart';
 import 'package:paedia/features/memorization/data/memorization_models.dart';
+import 'package:paedia/features/memorization/data/memorization_preferences.dart';
 import 'package:paedia/features/memorization/data/memorization_reminder_settings.dart';
 import 'package:paedia/features/memorization/data/memorization_voice_settings.dart';
 import 'package:paedia/features/memorization/domain/mastery_gating.dart';
@@ -32,6 +36,7 @@ class MemorizationRepository {
   final bool _injectedPassage;
   String? _loadedCacheKey;
   final BibleApiService _bibleApi;
+  MemorizationFirestoreSync? _firestoreSync;
   final _progressControllers =
       <String, StreamController<UserMemorizationProgress>>{};
 
@@ -149,6 +154,24 @@ class MemorizationRepository {
     if (controller != null && !controller.isClosed) {
       controller.add(progress);
     }
+    if (progress.uid.isNotEmpty) {
+      unawaited(_syncToFirestore(progress));
+    }
+  }
+
+  Future<void> _syncToFirestore(UserMemorizationProgress progress) async {
+    try {
+      _firestoreSync ??= MemorizationFirestoreSync();
+      final passage = await loadPassageForUser(progress.uid);
+      final completion = progress.passageCompletionPercent(passage);
+      await _firestoreSync!.syncProgress(
+        progress: progress,
+        passage: passage,
+        completionPercent: completion,
+      );
+    } catch (_) {
+      // Firestore sync is best-effort; local cache remains source of truth.
+    }
   }
 
   Future<ComposedSession> composeTodaySession(String uid) async {
@@ -185,12 +208,97 @@ class MemorizationRepository {
       verseCount: verseCount,
     );
 
+    final dueKnown = progress.knownScriptures
+        .where((k) => isChunkDueForReview(k.srs, now))
+        .map((k) => k.id)
+        .toList();
+
     return composeSession(
       preset: progress.sessionPreset,
       dueReviewChunkIds: dueReviews,
       newChunkIds: selectedNewIds,
       currentVerseReference: progress.currentVerseReference,
+      dueKnownScriptureIds: dueKnown,
       now: now,
+    );
+  }
+
+  Future<UserMemorizationProgress> addKnownScripture({
+    required String uid,
+    required String reference,
+    required String text,
+    ReviewCadence cadence = ReviewCadence.weekly,
+    int? customIntervalDays,
+  }) async {
+    final progress = await getProgress(uid);
+    final now = DateTime.now();
+    final id = 'known_${now.millisecondsSinceEpoch}';
+    final entry = KnownScripture(
+      id: id,
+      reference: reference,
+      text: text,
+      cadence: cadence,
+      customIntervalDays: customIntervalDays,
+      addedAt: now,
+      srs: initialSrsForCadence(cadence, now, customDays: customIntervalDays),
+    );
+    final updated = progress.copyWith(
+      knownScriptures: [...progress.knownScriptures, entry],
+    );
+    await saveProgress(updated);
+    return updated;
+  }
+
+  Future<UserMemorizationProgress> removeKnownScripture({
+    required String uid,
+    required String knownId,
+  }) async {
+    final progress = await getProgress(uid);
+    final updated = progress.copyWith(
+      knownScriptures:
+          progress.knownScriptures.where((k) => k.id != knownId).toList(),
+    );
+    await saveProgress(updated);
+    return updated;
+  }
+
+  Future<void> recordKnownScriptureRating({
+    required String uid,
+    required String knownId,
+    required SrsRating rating,
+  }) async {
+    final progress = await getProgress(uid);
+    final now = DateTime.now();
+    final list = progress.knownScriptures.map((k) {
+      if (k.id != knownId) return k;
+      return k.copyWith(srs: applySrsRating(k.srs, rating, now));
+    }).toList();
+    await saveProgress(progress.copyWith(knownScriptures: list));
+  }
+
+  KnownScripture? knownScriptureById(
+    UserMemorizationProgress progress,
+    String id,
+  ) {
+    for (final k in progress.knownScriptures) {
+      if (k.id == id) return k;
+    }
+    return null;
+  }
+
+  MemorizationChunk chunkFromKnownScripture(KnownScripture known) {
+    return MemorizationChunk(
+      id: 'known:${known.id}',
+      passageId: 'known',
+      chapter: 0,
+      sectionId: 'known',
+      verseReference: known.reference,
+      chunkIndexInVerse: 0,
+      chunkIndexInPassage: 0,
+      text: known.text,
+      audioText: known.text,
+      wordCount: known.text.split(RegExp(r'\s+')).length,
+      tags: const ['known'],
     );
   }
 
@@ -255,11 +363,17 @@ class MemorizationRepository {
     final passage = await loadPassageForUser(uid);
     final now = DateTime.now();
     var updated = progress.copyWith(
-      streak: updateStreak(progress.streak, now, duration),
+      streak: updateStreak(
+        progress.streak,
+        now,
+        duration,
+        streakEnabled: progress.preferences.streakEnabled,
+      ),
     );
 
     final chunkMap = Map<String, ChunkProgress>.from(progress.chunkProgress);
     for (final chunkId in practicedChunkIds) {
+      if (passage.chunkById(chunkId) == null) continue;
       final existing = chunkMap[chunkId] ?? ChunkProgress(chunkId: chunkId);
       chunkMap[chunkId] = existing.copyWith(
         masteryLevel: masteryAfterSuccess(existing.masteryLevel),
@@ -267,7 +381,10 @@ class MemorizationRepository {
       );
     }
 
-    final lastId = practicedChunkIds.isEmpty ? null : practicedChunkIds.last;
+    final passageChunkIds = practicedChunkIds
+        .where((id) => passage.chunkById(id) != null)
+        .toList();
+    final lastId = passageChunkIds.isEmpty ? null : passageChunkIds.last;
     final lastChunk = lastId != null ? passage.chunkById(lastId) : null;
     if (lastChunk != null) {
       final verses = orderedVerseReferencesFromChunks(passage.chunks);
@@ -335,6 +452,10 @@ class MemorizationRepository {
       'gradingMode': progress.gradingMode.name,
       'reminderSettings': progress.reminderSettings.toJson(),
       'voiceSettings': progress.voiceSettings.toJson(),
+      'preferences': progress.preferences.toJson(),
+      'knownScriptures':
+          progress.knownScriptures.map((k) => k.toJson()).toList(),
+      'accountabilitySettings': progress.accountabilitySettings.toJson(),
       'onboardingComplete': progress.onboardingComplete,
       'streak': {
         'current': progress.streak.current,
@@ -363,6 +484,10 @@ class MemorizationRepository {
     final streakJson = json['streak'] as Map<String, dynamic>? ?? {};
     final chunkJson = json['chunkProgress'] as Map<String, dynamic>? ?? {};
     final customJson = json['customPassageSpec'] as Map<String, dynamic>?;
+    final prefsJson = json['preferences'] as Map<String, dynamic>?;
+    final knownJson = json['knownScriptures'] as List<dynamic>? ?? [];
+    final accountabilityJson =
+        json['accountabilitySettings'] as Map<String, dynamic>?;
 
     final chunkProgress = <String, ChunkProgress>{};
     for (final entry in chunkJson.entries) {
@@ -412,6 +537,15 @@ class MemorizationRepository {
               json['voiceSettings'] as Map<String, dynamic>,
             )
           : const MemorizationVoiceSettings(),
+      preferences: prefsJson != null
+          ? MemorizationPreferences.fromJson(prefsJson)
+          : const MemorizationPreferences(),
+      knownScriptures: knownJson
+          .map((e) => KnownScripture.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      accountabilitySettings: accountabilityJson != null
+          ? MemorizationAccountabilitySettings.fromJson(accountabilityJson)
+          : const MemorizationAccountabilitySettings(),
       onboardingComplete: json['onboardingComplete'] as bool? ?? false,
       streak: StreakState(
         current: streakJson['current'] as int? ?? 0,

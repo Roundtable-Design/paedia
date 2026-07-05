@@ -1,0 +1,292 @@
+name: Mobile release
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Platform to release
+        required: true
+        type: choice
+        options:
+          - ios
+          - android
+          - both
+      track:
+        description: Store track
+        required: true
+        type: choice
+        options:
+          - internal
+          - beta
+          - production
+      version_name:
+        description: Version name override (e.g. 1.0.3). Leave empty to use pubspec.yaml.
+        required: false
+        type: string
+      build_number:
+        description: Build number override (must increment for store uploads). Leave empty to use pubspec.yaml.
+        required: false
+        type: string
+      skip_tests:
+        description: Skip quality gates (emergency only)
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: mobile-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version_name: ${{ steps.version.outputs.version_name }}
+      build_number: ${{ steps.version.outputs.build_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: version
+        run: |
+          VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: //' | tr -d ' ')
+          VERSION_NAME="${VERSION%%+*}"
+          BUILD_NUMBER="${VERSION##*+}"
+
+          if [[ -n "${{ inputs.version_name }}" ]]; then
+            VERSION_NAME="${{ inputs.version_name }}"
+          fi
+          if [[ -n "${{ inputs.build_number }}" ]]; then
+            BUILD_NUMBER="${{ inputs.build_number }}"
+          fi
+          if ! [[ "$BUILD_NUMBER" =~ ^[0-9]+$ ]]; then
+            echo "build_number must be a positive integer"
+            exit 1
+          fi
+
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "build_number=$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "Resolved version: ${VERSION_NAME}+${BUILD_NUMBER}"
+
+  quality-gates:
+    needs: prepare
+    if: inputs.skip_tests != true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Check formatting
+        run: make format
+
+      - name: Analyze
+        run: make analyze
+
+      - name: Test
+        run: make test
+
+  release-android:
+    needs: [prepare, quality-gates]
+    if: |
+      always() &&
+      needs.prepare.result == 'success' &&
+      (needs.quality-gates.result == 'success' || needs.quality-gates.result == 'skipped') &&
+      (inputs.platform == 'android' || inputs.platform == 'both')
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.track == 'production' && 'production' || 'mobile-release' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.2"
+          bundler-cache: true
+
+      - name: Configure Android signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+          cat > android/key.properties <<EOF
+          storePassword=${ANDROID_STORE_PASSWORD}
+          keyPassword=${ANDROID_KEY_PASSWORD}
+          keyAlias=${ANDROID_KEY_ALIAS}
+          storeFile=upload-keystore.jks
+          EOF
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build app bundle
+        run: |
+          flutter build appbundle --release \
+            --build-name="${{ needs.prepare.outputs.version_name }}" \
+            --build-number="${{ needs.prepare.outputs.build_number }}"
+
+      - name: Upload to Play Store
+        env:
+          PLAY_STORE_JSON: ${{ secrets.PLAY_STORE_JSON }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+        run: |
+          bundle exec fastlane android upload \
+            track:${{ inputs.track }} \
+            aab_path:build/app/outputs/bundle/release/app-release.aab
+
+      - name: Upload AAB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-${{ needs.prepare.outputs.version_name }}-${{ needs.prepare.outputs.build_number }}
+          path: build/app/outputs/bundle/release/app-release.aab
+          retention-days: 30
+
+      - name: Cleanup signing files
+        if: always()
+        run: |
+          rm -f android/app/upload-keystore.jks android/key.properties
+
+  release-ios:
+    needs: [prepare, quality-gates]
+    if: |
+      always() &&
+      needs.prepare.result == 'success' &&
+      (needs.quality-gates.result == 'success' || needs.quality-gates.result == 'skipped') &&
+      (inputs.platform == 'ios' || inputs.platform == 'both')
+    runs-on: macos-latest
+    environment: ${{ inputs.track == 'production' && 'production' || 'mobile-release' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.2"
+          bundler-cache: true
+
+      - name: Install Apple signing certificate
+        env:
+          BUILD_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          P12_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          BUILD_PROVISION_PROFILE_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILE }}
+          KEYCHAIN_PASSWORD: ${{ github.run_id }}
+        run: |
+          CERTIFICATE_PATH="$RUNNER_TEMP/build_certificate.p12"
+          PP_PATH="$RUNNER_TEMP/build_pp.mobileprovision"
+          KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
+
+          echo -n "$BUILD_CERTIFICATE_BASE64" | base64 --decode -o "$CERTIFICATE_PATH"
+          echo -n "$BUILD_PROVISION_PROFILE_BASE64" | base64 --decode -o "$PP_PATH"
+
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security import "$CERTIFICATE_PATH" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security list-keychain -d user -s "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+
+          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+          cp "$PP_PATH" ~/Library/MobileDevice/Provisioning\ Profiles/
+
+      - name: Install CocoaPods dependencies
+        run: cd ios && pod install
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build IPA
+        run: |
+          flutter build ipa --release \
+            --export-options-plist=ios/ExportOptions.plist \
+            --build-name="${{ needs.prepare.outputs.version_name }}" \
+            --build-number="${{ needs.prepare.outputs.build_number }}"
+
+      - name: Upload to App Store Connect
+        env:
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+          PLAY_STORE_JSON: ${{ secrets.PLAY_STORE_JSON }}
+        run: |
+          IPA_PATH=$(find build/ios/ipa -name '*.ipa' | head -1)
+          bundle exec fastlane ios upload \
+            track:${{ inputs.track }} \
+            ipa_path:"$IPA_PATH"
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-${{ needs.prepare.outputs.version_name }}-${{ needs.prepare.outputs.build_number }}
+          path: build/ios/ipa/*.ipa
+          retention-days: 30
+
+      - name: Cleanup signing files
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/app-signing.keychain-db" || true
+          rm -f "$RUNNER_TEMP/build_certificate.p12" "$RUNNER_TEMP/build_pp.mobileprovision"
+
+  post-release:
+    needs: [prepare, release-android, release-ios]
+    if: |
+      always() &&
+      needs.prepare.result == 'success' &&
+      (needs.release-android.result == 'success' || needs.release-ios.result == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Upload Sentry debug symbols
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+        run: |
+          cat > sentry.properties <<EOF
+          defaults.org=roundtable-studio
+          defaults.project=paedia
+          auth.token=${SENTRY_AUTH_TOKEN}
+          EOF
+          flutter pub get
+          dart run sentry_dart_plugin
+
+      - name: Release summary
+        run: |
+          {
+            echo "## Mobile release summary"
+            echo ""
+            echo "- **Version:** ${{ needs.prepare.outputs.version_name }}+${{ needs.prepare.outputs.build_number }}"
+            echo "- **Track:** ${{ inputs.track }}"
+            echo "- **Platform:** ${{ inputs.platform }}"
+            if [[ "${{ inputs.skip_tests }}" == "true" ]]; then
+              echo "- **Warning:** Quality gates were skipped"
+            fi
+            echo ""
+            echo "### Job results"
+            echo "- Android: ${{ needs.release-android.result }}"
+            echo "- iOS: ${{ needs.release-ios.result }}"
+            echo ""
+            echo "Sentry release: \`paedia@${{ needs.prepare.outputs.version_name }}+${{ needs.prepare.outputs.build_number }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
