@@ -8,6 +8,7 @@ import 'package:paedia/features/memorization/data/memorization_accountability_se
 import 'package:paedia/features/memorization/data/memorization_preferences.dart';
 import 'package:paedia/features/memorization/data/memorization_reminder_settings.dart';
 import 'package:paedia/features/memorization/data/memorization_voice_settings.dart';
+import 'package:paedia/features/memorization/data/passage_work.dart';
 import 'package:paedia/features/memorization/domain/recitation_grade.dart';
 import 'package:paedia/features/memorization/domain/session_composer.dart';
 import 'package:paedia/features/memorization/domain/srs_scheduler.dart';
@@ -190,6 +191,8 @@ class UserMemorizationProgress {
     this.knownScriptures = const [],
     this.accountabilitySettings = const MemorizationAccountabilitySettings(),
     this.onboardingComplete = false,
+    this.passageWorks = const [],
+    this.activePassageWorkId,
   });
 
   final String uid;
@@ -207,6 +210,17 @@ class UserMemorizationProgress {
   final List<KnownScripture> knownScriptures;
   final MemorizationAccountabilitySettings accountabilitySettings;
   final bool onboardingComplete;
+  final List<PassageWork> passageWorks;
+  final String? activePassageWorkId;
+
+  PassageWork? get activePassageWork {
+    if (passageWorks.isEmpty) return null;
+    final id = activePassageWorkId ?? passageWorks.first.id;
+    for (final work in passageWorks) {
+      if (work.id == id) return work;
+    }
+    return passageWorks.first;
+  }
 
   UserMemorizationProgress copyWith({
     String? selectedPassageId,
@@ -223,6 +237,8 @@ class UserMemorizationProgress {
     List<KnownScripture>? knownScriptures,
     MemorizationAccountabilitySettings? accountabilitySettings,
     bool? onboardingComplete,
+    List<PassageWork>? passageWorks,
+    String? activePassageWorkId,
   }) {
     return UserMemorizationProgress(
       uid: uid,
@@ -243,6 +259,8 @@ class UserMemorizationProgress {
       accountabilitySettings:
           accountabilitySettings ?? this.accountabilitySettings,
       onboardingComplete: onboardingComplete ?? this.onboardingComplete,
+      passageWorks: passageWorks ?? this.passageWorks,
+      activePassageWorkId: activePassageWorkId ?? this.activePassageWorkId,
     );
   }
 

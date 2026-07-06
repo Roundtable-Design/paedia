@@ -22,10 +22,12 @@ class ListenDrill extends StatefulWidget {
 }
 
 class _ListenDrillState extends State<ListenDrill> {
-  var _played = false;
+  var _hasListened = false;
   var _speaking = false;
+  var _playGeneration = 0;
 
   Future<void> _play() async {
+    final generation = ++_playGeneration;
     setState(() => _speaking = true);
     try {
       await widget.tts.speak(
@@ -35,15 +37,16 @@ class _ListenDrillState extends State<ListenDrill> {
     } catch (_) {
       // Allow continuing even if TTS fails (e.g. browser blocked).
     }
-    if (!mounted) return;
+    if (!mounted || generation != _playGeneration) return;
     setState(() {
       _speaking = false;
-      _played = true;
+      _hasListened = true;
     });
   }
 
   @override
   void dispose() {
+    _playGeneration++;
     widget.tts.stop();
     super.dispose();
   }
@@ -60,13 +63,18 @@ class _ListenDrillState extends State<ListenDrill> {
           FilledButton.icon(
             onPressed: _speaking ? null : _play,
             icon: Icon(_speaking ? Icons.volume_up : Icons.play_arrow),
-            label: Text(_speaking ? 'Preparing…' : 'Listen'),
+            label: Text(_speaking ? 'Playing…' : 'Listen'),
           ),
         ],
       ),
-      footer: FilledButton(
-        onPressed: _played ? widget.onComplete : null,
-        child: const Text('Continue'),
+      footer: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          FilledButton(
+            onPressed: widget.onComplete,
+            child: Text(_hasListened ? 'Continue' : 'Continue without listening'),
+          ),
+        ],
       ),
     );
   }

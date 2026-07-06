@@ -10,6 +10,7 @@ import 'package:paedia/features/memorization/domain/recitation_grade.dart';
 import 'package:paedia/features/memorization/domain/scripture_ref.dart';
 import 'package:paedia/features/memorization/presentation/memorization_providers.dart';
 import 'package:paedia/features/memorization/presentation/widgets/chunk_session_flow.dart';
+import 'package:paedia/features/memorization/presentation/widgets/passage_stretch_drill.dart';
 
 /// Quizlet-style marathon session for memorizing a full passage range.
 class DeepWorkSessionScreen extends ConsumerStatefulWidget {
@@ -23,13 +24,28 @@ class DeepWorkSessionScreen extends ConsumerStatefulWidget {
       _DeepWorkSessionScreenState();
 }
 
+enum _DeepWorkStepKind { chunk, stretch }
+
+class _DeepWorkStep {
+  const _DeepWorkStep.chunk(this.chunkId) : stretchChunkIds = const [];
+  const _DeepWorkStep.stretch(this.stretchChunkIds) : chunkId = null;
+
+  final String? chunkId;
+  final List<String> stretchChunkIds;
+
+  _DeepWorkStepKind get kind =>
+      chunkId != null ? _DeepWorkStepKind.chunk : _DeepWorkStepKind.stretch;
+}
+
 class _DeepWorkSessionScreenState extends ConsumerState<DeepWorkSessionScreen> {
   DeepWorkSession? _session;
-  final _pending = <String>[];
+  final _queue = <_DeepWorkStep>[];
   final _learning = <String>[];
-  final _done = <String>{};
-  String? _activeChunkId;
+  final _done = <String>[];
+  final _doneInOrder = <String>[];
+  var _queueIndex = 0;
   var _complete = false;
+  static const _stretchEvery = 3;
 
   @override
   void initState() {
@@ -46,53 +62,70 @@ class _DeepWorkSessionScreenState extends ConsumerState<DeepWorkSessionScreen> {
     if (verses.isEmpty) return;
 
     final start = progress.currentVerseReference;
-    final end = verses.last;
-
     final session = composeDeepWorkSession(
       passage: passage,
       verseStart: verses.contains(start) ? start : verses.first,
-      verseEnd: end,
+      verseEnd: verses.last,
     );
 
     setState(() {
       _session = session;
-      _pending.addAll(session.chunks.map((c) => c.chunkId));
-      _activeChunkId = _pending.isNotEmpty ? _pending.removeAt(0) : null;
+      _queue.addAll(
+        session.chunks.map((c) => _DeepWorkStep.chunk(c.chunkId)),
+      );
     });
   }
 
-  void _onChunkPassed() {
-    final id = _activeChunkId;
-    if (id == null) return;
-    setState(() {
-      _done.add(id);
-      _learning.remove(id);
-      if (_pending.isNotEmpty) {
-        _activeChunkId = _pending.removeAt(0);
-      } else if (_learning.isNotEmpty) {
-        _activeChunkId = _learning.removeAt(0);
-      } else {
-        _activeChunkId = null;
-        _complete = true;
-      }
-    });
+  _DeepWorkStep? get _currentStep =>
+      _queueIndex < _queue.length ? _queue[_queueIndex] : null;
+
+  void _insertStretchIfNeeded() {
+    if (_doneInOrder.isEmpty || _doneInOrder.length % _stretchEvery != 0) {
+      return;
+    }
+    final stretchIds = _doneInOrder.length >= _stretchEvery
+        ? _doneInOrder.sublist(_doneInOrder.length - _stretchEvery)
+        : List<String>.from(_doneInOrder);
+    _queue.insert(_queueIndex + 1, _DeepWorkStep.stretch(stretchIds));
   }
 
-  void _onChunkNeedsReview() {
-    final id = _activeChunkId;
-    if (id == null) return;
-    setState(() {
-      if (!_learning.contains(id)) {
-        _learning.add(id);
-      }
-      if (_pending.isNotEmpty) {
-        _activeChunkId = _pending.removeAt(0);
-      } else if (_learning.isNotEmpty) {
-        _activeChunkId = _learning.removeAt(0);
+  void _advanceQueue() {
+    if (_queueIndex + 1 >= _queue.length) {
+      if (_learning.isEmpty) {
+        setState(() => _complete = true);
       } else {
-        _activeChunkId = id;
+        final retryId = _learning.removeAt(0);
+        setState(() {
+          _queue.add(_DeepWorkStep.chunk(retryId));
+        });
+        _advanceQueue();
+      }
+      return;
+    }
+    setState(() => _queueIndex++);
+  }
+
+  void _onChunkPassed(String chunkId) {
+    setState(() {
+      _done.add(chunkId);
+      _doneInOrder.add(chunkId);
+      _learning.remove(chunkId);
+    });
+    _insertStretchIfNeeded();
+    _advanceQueue();
+  }
+
+  void _onChunkNeedsReview(String chunkId) {
+    setState(() {
+      if (!_learning.contains(chunkId)) {
+        _learning.add(chunkId);
       }
     });
+    _advanceQueue();
+  }
+
+  void _onStretchComplete() {
+    _advanceQueue();
   }
 
   @override
@@ -124,21 +157,57 @@ class _DeepWorkSessionScreenState extends ConsumerState<DeepWorkSessionScreen> {
             );
           }
 
-          final activeId = _activeChunkId;
-          if (activeId == null) {
+          final step = _currentStep;
+          if (step == null) {
             return const Center(child: Text('No chunks in range'));
           }
 
-          final chunk = passage.chunkById(activeId);
-          if (chunk == null) {
-            return Center(child: Text('Chunk $activeId not found'));
-          }
-
           final progress = progressAsync.value;
-          final mastery =
-              progress?.chunkProgress[chunk.id]?.masteryLevel ?? 0;
+          final prefs =
+              progress?.preferences ?? const MemorizationPreferences();
           final uid = currentUserUid;
-          final prefs = progress?.preferences ?? const MemorizationPreferences();
+
+          Widget body;
+          if (step.kind == _DeepWorkStepKind.stretch) {
+            final chunks = step.stretchChunkIds
+                .map(passage.chunkById)
+                .whereType<MemorizationChunk>()
+                .toList();
+            body = SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: PassageStretchDrill(
+                key: ValueKey(step.stretchChunkIds.join('-')),
+                chunks: chunks,
+                gradingMode: progress?.gradingMode ?? GradingMode.hybrid,
+                gradingService: ref.read(recitationGradingServiceProvider),
+                onComplete: _onStretchComplete,
+                onSkip: _onStretchComplete,
+              ),
+            );
+          } else {
+            final chunk = passage.chunkById(step.chunkId!);
+            if (chunk == null) {
+              body = Center(child: Text('Chunk ${step.chunkId} not found'));
+            } else {
+              final mastery =
+                  progress?.chunkProgress[chunk.id]?.masteryLevel ?? 0;
+              body = ChunkSessionFlow(
+                key: ValueKey(chunk.id),
+                chunk: chunk,
+                isReview: true,
+                masteryLevel: mastery,
+                gradingMode: progress?.gradingMode ?? GradingMode.hybrid,
+                uid: uid,
+                chunkIndex: _done.length,
+                chunkCount: session.totalCount,
+                enabledDrills: prefs.enabledDrills,
+                onChunkComplete: () => _onChunkPassed(chunk.id),
+                onChunkRetry: () => _onChunkNeedsReview(chunk.id),
+                deepWorkMode: true,
+                passThreshold: prefs.deepWorkPassThreshold,
+              );
+            }
+          }
 
           return Column(
             children: [
@@ -146,24 +215,9 @@ class _DeepWorkSessionScreenState extends ConsumerState<DeepWorkSessionScreen> {
                 total: session.totalCount,
                 done: _done.length,
                 learning: _learning.length,
+                isStretch: step.kind == _DeepWorkStepKind.stretch,
               ),
-              Expanded(
-                child: ChunkSessionFlow(
-                  key: ValueKey(activeId),
-                  chunk: chunk,
-                  isReview: true,
-                  masteryLevel: mastery,
-                  gradingMode: progress?.gradingMode ?? GradingMode.hybrid,
-                  uid: uid,
-                  chunkIndex: _done.length,
-                  chunkCount: session.totalCount,
-                  enabledDrills: prefs.enabledDrills,
-                  onChunkComplete: _onChunkPassed,
-                  onChunkRetry: _onChunkNeedsReview,
-                  deepWorkMode: true,
-                  passThreshold: prefs.deepWorkPassThreshold,
-                ),
-              ),
+              Expanded(child: body),
             ],
           );
         },
@@ -177,11 +231,13 @@ class _MarathonProgressBar extends StatelessWidget {
     required this.total,
     required this.done,
     required this.learning,
+    required this.isStretch,
   });
 
   final int total;
   final int done;
   final int learning;
+  final bool isStretch;
 
   @override
   Widget build(BuildContext context) {
@@ -194,7 +250,9 @@ class _MarathonProgressBar extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '$done of $total chunks complete · $learning need review',
+            isStretch
+                ? 'Put it together — recite a larger section'
+                : '$done of $total chunks complete · $learning need review',
             style: theme.textTheme.titleSmall,
           ),
           const SizedBox(height: 8),

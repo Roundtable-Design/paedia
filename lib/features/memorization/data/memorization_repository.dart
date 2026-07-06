@@ -14,7 +14,9 @@ import 'package:paedia/features/memorization/data/memorization_voice_settings.da
 import 'package:paedia/features/memorization/domain/mastery_gating.dart';
 import 'package:paedia/features/memorization/domain/memory_health.dart';
 import 'package:paedia/features/memorization/domain/recitation_grade.dart';
+import 'package:paedia/features/memorization/data/passage_work.dart';
 import 'package:paedia/features/memorization/domain/scripture_ref.dart';
+import 'package:paedia/features/memorization/domain/scripture_reference_parser.dart';
 import 'package:paedia/features/memorization/domain/session_composer.dart';
 import 'package:paedia/features/memorization/domain/srs_scheduler.dart';
 import 'package:paedia/features/memorization/domain/streak_calculator.dart';
@@ -138,24 +140,25 @@ class MemorizationRepository {
     if (raw == null) {
       return UserMemorizationProgress(uid: uid);
     }
-    return _decodeProgress(uid, raw);
+    return _migratePassageWorks(_decodeProgress(uid, raw));
   }
 
   Future<void> saveProgress(UserMemorizationProgress progress) async {
+    final synced = _syncActivePassageToWorks(progress);
     final prefs = await _preferences;
     await prefs.setString(
-      _progressKey(progress.uid),
-      jsonEncode(_encodeProgress(progress)),
+      _progressKey(synced.uid),
+      jsonEncode(_encodeProgress(synced)),
     );
     if (!_injectedPassage) {
       _invalidatePassageCache();
     }
-    final controller = _progressControllers[progress.uid];
+    final controller = _progressControllers[synced.uid];
     if (controller != null && !controller.isClosed) {
-      controller.add(progress);
+      controller.add(synced);
     }
-    if (progress.uid.isNotEmpty) {
-      unawaited(_syncToFirestore(progress));
+    if (synced.uid.isNotEmpty) {
+      unawaited(_syncToFirestore(synced));
     }
   }
 
@@ -328,7 +331,8 @@ class MemorizationRepository {
     var nextStart = progress.currentVerseReference;
     if (advanceStartToNext) {
       final verses = orderedVerseReferencesFromChunks(passage.chunks);
-      final throughIndex = verses.indexOf(throughVerseReference);
+      final throughIndex =
+          indexOfVerseReference(verses, throughVerseReference);
       if (throughIndex >= 0 && throughIndex + 1 < verses.length) {
         nextStart = verses[throughIndex + 1];
       } else {
@@ -342,6 +346,137 @@ class MemorizationRepository {
     );
     await saveProgress(updated);
     return updated;
+  }
+
+  Future<UserMemorizationProgress> createPassageWork({
+    required String uid,
+    required String title,
+    required String selectedPassageId,
+    CustomPassageSpec? customPassageSpec,
+    required String startVerseReference,
+  }) async {
+    final progress = _syncActivePassageToWorks(await getProgress(uid));
+    final now = DateTime.now();
+    final workId = 'work_${now.millisecondsSinceEpoch}';
+    final newWork = PassageWork(
+      id: workId,
+      title: title,
+      selectedPassageId: selectedPassageId,
+      customPassageSpec: customPassageSpec,
+      currentVerseReference: startVerseReference,
+      createdAt: now,
+      lastOpenedAt: now,
+    );
+    final updated = progress.copyWith(
+      passageWorks: [...progress.passageWorks, newWork],
+      activePassageWorkId: workId,
+      selectedPassageId: selectedPassageId,
+      customPassageSpec: customPassageSpec,
+      currentVerseReference: startVerseReference,
+      chunkProgress: {},
+    );
+    await saveProgress(updated);
+    return updated;
+  }
+
+  Future<UserMemorizationProgress> switchPassageWork(
+    String uid,
+    String workId,
+  ) async {
+    final progress = _syncActivePassageToWorks(await getProgress(uid));
+    final work = progress.passageWorks.firstWhere((w) => w.id == workId);
+    final updated = progress.copyWith(
+      activePassageWorkId: workId,
+      selectedPassageId: work.selectedPassageId,
+      customPassageSpec: work.customPassageSpec,
+      currentVerseReference: work.currentVerseReference,
+      chunkProgress: work.chunkProgress,
+    );
+    await saveProgress(updated);
+    return updated;
+  }
+
+  Future<UserMemorizationProgress> removePassageWork(
+    String uid,
+    String workId,
+  ) async {
+    final progress = _syncActivePassageToWorks(await getProgress(uid));
+    final remaining =
+        progress.passageWorks.where((w) => w.id != workId).toList();
+    if (remaining.isEmpty) {
+      throw StateError('Cannot remove the last passage');
+    }
+    final nextActive = progress.activePassageWorkId == workId
+        ? remaining.last.id
+        : progress.activePassageWorkId!;
+    final switched = remaining.firstWhere((w) => w.id == nextActive);
+    final updated = progress.copyWith(
+      passageWorks: remaining,
+      activePassageWorkId: nextActive,
+      selectedPassageId: switched.selectedPassageId,
+      customPassageSpec: switched.customPassageSpec,
+      currentVerseReference: switched.currentVerseReference,
+      chunkProgress: switched.chunkProgress,
+    );
+    await saveProgress(updated);
+    return updated;
+  }
+
+  UserMemorizationProgress _migratePassageWorks(
+    UserMemorizationProgress progress,
+  ) {
+    if (progress.passageWorks.isNotEmpty) {
+      final active = progress.activePassageWork;
+      if (active == null) return progress;
+      return progress.copyWith(
+        selectedPassageId: active.selectedPassageId,
+        customPassageSpec: active.customPassageSpec,
+        currentVerseReference: active.currentVerseReference,
+        chunkProgress: active.chunkProgress,
+      );
+    }
+    final now = DateTime.now();
+    final workId = 'work_${now.millisecondsSinceEpoch}';
+    final title = progress.customPassageSpec != null
+        ? '${progress.customPassageSpec!.bookName} '
+            '${progress.customPassageSpec!.chapter}:'
+            '${progress.customPassageSpec!.verseStart}–'
+            '${progress.customPassageSpec!.verseEnd}'
+        : progress.selectedPassageId;
+    final work = PassageWork(
+      id: workId,
+      title: title,
+      selectedPassageId: progress.selectedPassageId,
+      customPassageSpec: progress.customPassageSpec,
+      currentVerseReference: progress.currentVerseReference,
+      chunkProgress: progress.chunkProgress,
+      createdAt: now,
+      lastOpenedAt: now,
+    );
+    return progress.copyWith(
+      passageWorks: [work],
+      activePassageWorkId: workId,
+    );
+  }
+
+  UserMemorizationProgress _syncActivePassageToWorks(
+    UserMemorizationProgress progress,
+  ) {
+    final migrated = _migratePassageWorks(progress);
+    if (migrated.passageWorks.isEmpty) return migrated;
+    final activeId =
+        migrated.activePassageWorkId ?? migrated.passageWorks.first.id;
+    final works = migrated.passageWorks.map((work) {
+      if (work.id != activeId) return work;
+      return work.copyWith(
+        selectedPassageId: migrated.selectedPassageId,
+        customPassageSpec: migrated.customPassageSpec,
+        currentVerseReference: migrated.currentVerseReference,
+        chunkProgress: migrated.chunkProgress,
+        lastOpenedAt: DateTime.now(),
+      );
+    }).toList();
+    return migrated.copyWith(passageWorks: works);
   }
 
   Future<UserMemorizationProgress> setStartVerse({
@@ -388,7 +523,7 @@ class MemorizationRepository {
     final lastChunk = lastId != null ? passage.chunkById(lastId) : null;
     if (lastChunk != null) {
       final verses = orderedVerseReferencesFromChunks(passage.chunks);
-      final idx = verses.indexOf(lastChunk.verseReference);
+      final idx = indexOfVerseReference(verses, lastChunk.verseReference);
       if (idx >= 0 && idx + 1 < verses.length) {
         updated = updated.copyWith(currentVerseReference: verses[idx + 1]);
       }
@@ -457,6 +592,8 @@ class MemorizationRepository {
           progress.knownScriptures.map((k) => k.toJson()).toList(),
       'accountabilitySettings': progress.accountabilitySettings.toJson(),
       'onboardingComplete': progress.onboardingComplete,
+      'activePassageWorkId': progress.activePassageWorkId,
+      'passageWorks': progress.passageWorks.map((w) => w.toJson()).toList(),
       'streak': {
         'current': progress.streak.current,
         'longest': progress.streak.longest,
@@ -513,6 +650,8 @@ class MemorizationRepository {
       );
     }
 
+    final worksJson = json['passageWorks'] as List<dynamic>? ?? [];
+
     return UserMemorizationProgress(
       uid: uid,
       selectedPassageId: json['selectedPassageId'] as String? ?? 'matthew-5',
@@ -547,6 +686,10 @@ class MemorizationRepository {
           ? MemorizationAccountabilitySettings.fromJson(accountabilityJson)
           : const MemorizationAccountabilitySettings(),
       onboardingComplete: json['onboardingComplete'] as bool? ?? false,
+      activePassageWorkId: json['activePassageWorkId'] as String?,
+      passageWorks: worksJson
+          .map((e) => PassageWork.fromJson(e as Map<String, dynamic>))
+          .toList(),
       streak: StreakState(
         current: streakJson['current'] as int? ?? 0,
         longest: streakJson['longest'] as int? ?? 0,
