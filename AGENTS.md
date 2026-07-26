@@ -1,5 +1,32 @@
 # Paedia agent instructions
 
+## Cursor Cloud specific instructions
+
+Environment (Flutter SDK, `flutter pub get`, and `npm install` for `e2e/` and `api/`) is
+provisioned by the startup update script. Flutter **3.44.2 stable** lives at `~/flutter`
+and is on `PATH` via `~/.bashrc`; if `flutter` isn't found in a fresh non-login shell, run
+`export PATH="$HOME/flutter/bin:$PATH"`.
+
+- This is a Flutter app (web/iOS/Android). On this Linux VM only the **web** target is
+  usable; `-d chrome`/`-d macos`/`-d ios` are not available. Use `-d web-server`.
+- Run the app: `flutter run -d web-server --web-port=7358 --web-hostname=0.0.0.0`.
+  First compile takes ~1–2 min before it prints "serving at http://...:7358". Do not use
+  `-d chrome` (no GUI Chrome device); pair `web-server` with the Desktop browser instead.
+- Firebase web config is hardcoded in `lib/backend/firebase/firebase_config.dart` (public
+  keys), so the web app boots and talks to **production** Firebase (`paedia-fqv6h9`) with no
+  extra secrets. You can create a real account via the "Create Account" tab; onboarding
+  (gender + start date) is required before the Today programme content loads.
+- Standard commands live in the `Makefile`/`README.md`: lint `make analyze`, unit `make test`,
+  integration `make integration-test`. `make format` (`dart format --set-exit-if-changed`)
+  can fail on the FlutterFlow-generated code — it is a formatting check, not a broken build.
+- E2E (`make e2e`) normally spawns its own `flutter run`. To reuse an already-running web
+  server: `cd e2e && PAEDIA_SKIP_WEB_SERVER=1 PAEDIA_WEB_URL=http://localhost:7358 npx playwright test smoke.spec.ts`.
+  The visual-snapshot test is darwin-only (skipped when `CI=true`); `auth.spec.ts` needs
+  `TEST_ACCOUNT_PASSWORD` + seeded accounts and otherwise skips.
+- The `api/` (Vercel serverless, scripture-memorization AI) is **optional**: it only powers
+  memorization AI grading/narration and needs `vercel dev` plus `YVP_APP_KEY` /
+  `AI_GATEWAY_API_KEY`. The core app runs fine without it.
+
 ## Verify before declaring done
 
 - Full local suite: `make ci-full`
