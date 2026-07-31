@@ -1,6 +1,6 @@
 # Paedia feature prioritisation — RICE assessment
 
-**Version:** 1.0 · **Date:** 2026-06-15  
+**Version:** 1.1 · **Date:** 2026-07-31  
 **Scope:** RICE scoring for proposed product features to guide sequential planning.  
 **Baseline assumption:** ~500 monthly active users (MAU) unless analytics show otherwise.
 
@@ -32,9 +32,11 @@ Paedia is a **90-day Christian discipleship programme** delivered as a Flutter a
 | Daily loop | Today tab — reflections, copy, PDF export |
 | Groups | Community tab — roster, two editable key dates; no Zoom link, no ICS |
 | Manuals | Participant + accessory; fuzzy search **per manual** (not unified) |
+| Memorization | Scripture memorization feature in progress (onboarding, drills, library) |
 | Solo users | Allowed — group membership optional |
 | Content | Retool → Firestore; app read-only on `days` / manuals |
 | Admin | Group create blocked in client rules; Rowy/Admin SDK for ops |
+| Typography | Inter via Google Fonts + system fallbacks; reading surfaces still uneven |
 
 **Already shipped (Phase A):**
 
@@ -53,20 +55,26 @@ See [REVAMP_STRATEGY.md](./REVAMP_STRATEGY.md) for architecture and migration co
 | 2 | Application link (non-group users) | 75 | 2.0 | 0.90 | 0.10 | **1,350** | Minimal empty state |
 | 3 | Cross-manual unified search | 180 | 1.5 | 0.90 | 0.20 | **1,215** | Per-manual search only |
 | 4 | Group key dates — calendar + list + ICS | 280 | 2.0 | 0.85 | 0.50 | **952** | ~40% done |
-| 5 | Undo snackbar (field changes) | 200 | 1.0 | 0.85 | 0.35 | **486** | Not started |
-| 6 | Mobile app download nudge | 120 | 1.0 | 0.80 | 0.20 | **480** | Not started |
-| 7 | Day image ranges | 500 | 0.5 | 0.70 | 0.40 | **437** | Blocked on CMS |
-| 8 | Reflection search + bookmarks + questions | 250 | 1.5 | 0.75 | 0.75 | **375** | Not started |
-| 9 | Require group membership | 500 | 1.0 | 0.50 | 0.75 | **333** | Not started |
-| 10 | Redesign daily interactions | 450 | 2.0 | 0.50 | 2.00 | **225** | ~55% done |
-| 11 | Better onboarding (Lectio 365–style) | 125 | 2.0 | 0.65 | 1.00 | **163** | Functional baseline |
-| 12 | YouVersion Bible API / reader | 400 | 1.5 | 0.40 | 2.00 | **120** | Not started |
-| 13 | Redesign manuals | 200 | 1.0 | 0.55 | 1.00 | **110** | ~65% done |
-| 14 | CMS image upload backend | 500 | 1.0 | 0.55 | 3.00 | **92** | Not started |
-| 15 | Admin group creation + roles | 150 | 2.0 | 0.60 | 2.00 | **90** | Admin-only today |
-| 16 | Platform-native styling | 500 | 0.5 | 0.45 | 3.00 | **38** | Unified theme today |
+| 5 | **Manual practice reminders** (costly obedience, week-to-week) | 350 | 2.0 | 0.70 | 0.75 | **653** | Considering |
+| 6 | Undo snackbar (field changes) | 200 | 1.0 | 0.85 | 0.35 | **486** | Not started |
+| 7 | Mobile app download nudge | 120 | 1.0 | 0.80 | 0.20 | **480** | Not started |
+| 8 | **Complete typography reset** | 500 | 1.0 | 0.70 | 0.80 | **438** | Considering |
+| 9 | Day image ranges | 500 | 0.5 | 0.70 | 0.40 | **437** | Blocked on CMS |
+| 10 | Reflection search + bookmarks + questions | 250 | 1.5 | 0.75 | 0.75 | **375** | Not started |
+| 11 | Require group membership | 500 | 1.0 | 0.50 | 0.75 | **333** | Not started |
+| 12 | Redesign daily interactions | 450 | 2.0 | 0.50 | 2.00 | **225** | ~55% done |
+| 13 | **Gospel-sharing module** (testimony + Spirit prompts) | 280 | 2.5 | 0.55 | 2.00 | **193** | Considering |
+| 14 | Better onboarding (Lectio 365–style) | 125 | 2.0 | 0.65 | 1.00 | **163** | Functional baseline |
+| 15 | YouVersion Bible API / reader | 400 | 1.5 | 0.40 | 2.00 | **120** | Not started |
+| 16 | Redesign manuals | 200 | 1.0 | 0.55 | 1.00 | **110** | ~65% done |
+| 17 | CMS image upload backend | 500 | 1.0 | 0.55 | 3.00 | **92** | Not started |
+| 18 | Admin group creation + roles | 150 | 2.0 | 0.60 | 2.00 | **90** | Admin-only today |
+| 19 | Platform-native styling | 500 | 0.5 | 0.45 | 3.00 | **38** | Unified theme today |
 | — | Universal copy/paste | 450 | 2.0 | 0.95 | 0.50 | **1,710** | **Shipped** |
 | — | PDF tomorrow + Kindle help | 80 | 1.5 | 0.90 | 0.15 | **720** | **Shipped** |
+| — | Scripture memorization | 300 | 2.5 | 0.70 | 2.50 | **210** | **In progress** |
+
+> **Gospel-sharing is a strategic bet:** raw RICE is **193** because full-module effort is high. Impact is programme-defining. An MVP (prompt packs + journal only) would land nearer **~390** (R280 × I2.0 × C0.70 ÷ E1.0) — prefer that cut before a full curriculum shell.
 
 ---
 
@@ -129,6 +137,37 @@ groups/{id}: {
 
 ---
 
+### Manual practice reminders — RICE 653 *(new)*
+
+**Problem:** The manuals ask for costly, long-horizon obedience (e.g. **give away something costly**) that is easy to read once and never revisit. Users like Louis need gentle, week-to-week reminders so formation practices don’t die after the reflection day that introduced them.
+
+**Idea sketch:**
+
+- Surface a curated set of **manual practices** (not every section — the costly / ongoing ones)
+- Week-to-week reminders (local notifications + in-app “this week’s practice”)
+- Optional check-in: done / deferred / journal a sentence
+- Deep-link back into the relevant manual section
+
+**Pros:** Content already exists in manuals; high formation impact; pairs with notification infrastructure already in the app.  
+**Cons:** Need editorial curation of which practices get reminders; avoid nagging; timezone + cohort week math.  
+**Effort:** ~2–3 weeks for MVP (curated list + weekly nudge + status).  
+**Dependencies:** Notification permission UX; optional Firestore `users/{uid}/practices/{id}` for sync across devices.
+
+**Schema gap (optional):**
+
+```json
+users/{uid}/practices/{practiceId}: {
+  "manualSectionId": "...",
+  "title": "Give away something costly",
+  "cadence": "weekly",
+  "status": "active" | "done" | "paused",
+  "lastRemindedAt": "...",
+  "lastCheckedInAt": "..."
+}
+```
+
+---
+
 ### Undo snackbar — RICE 486
 
 **Problem:** Profile and group edits save without revert; accidental changes are permanent.
@@ -150,6 +189,24 @@ groups/{id}: {
 **Pros:** Isolated profile card; `kIsWeb` + user-agent detection.  
 **Cons:** Must not nudge installed users; needs store URLs.  
 **Effort:** 1–3 days (web banner) to 1 week (deep links + dismiss persistence).
+
+---
+
+### Complete typography reset — RICE 438 *(new)*
+
+**Problem:** Brand and reading experience still feel inconsistent — Inter everywhere, mixed hierarchy between reflections HTML, manuals, chrome, and memorization. A **complete typography reset** would redefine display / reading / UI type as one composition system (not a one-off font swap).
+
+**Idea sketch:**
+
+- Distinct **display** face for brand moments (hero, day titles) vs **reading** face for long-form scripture/reflections vs **UI** face for controls
+- Tokenised type scale in [`paedia_theme.dart`](../lib/shared/theme/paedia_theme.dart) / tokens — sizes, line-height, measure, weight roles
+- Audit HTML content views (`HtmlContentView` / manuals / reflections) so CMS HTML inherits the reading theme
+- Drop default-stack feel; keep web font loading + fallbacks intentional
+
+**Pros:** Touches every screen; raises perceived quality before store release; compounds with daily/manual redesign.  
+**Cons:** Design-led (pick faces carefully); regression risk on HTML content; web font FOIT/FOUT.  
+**Effort:** ~2–3 weeks including content-surface pass.  
+**Note:** Prefer this **before** or **with** “redesign daily interactions” so those screens aren’t restyled twice.
 
 ---
 
@@ -192,7 +249,7 @@ users/{uid}/bookmarks/{dayNumber}  // or bookmarkedDays: number[]
 **Pros:** Aligns product with group model.  
 **Cons:** Breaking change; needs assignment flow first; may require rules changes on `days`.  
 **Effort:** 1–2 weeks app-only; longer with content gating.  
-**Dependencies:** Application link (#2) and/or admin group creation (#15).
+**Dependencies:** Application link (#2) and/or admin group creation (#18).
 
 ---
 
@@ -204,7 +261,37 @@ users/{uid}/bookmarks/{dayNumber}  // or bookmarkedDays: number[]
 
 **Pros:** Core product surface; highest differentiation potential.  
 **Cons:** Subjective design; large regression risk; overlaps reflection search/bookmarks.  
-**Effort:** 2–4+ weeks · **Confidence low** without mocks.
+**Effort:** 2–4+ weeks · **Confidence low** without mocks.  
+**Related:** Do **typography reset** first so this work lands on the final type system.
+
+---
+
+### Gospel-sharing module — RICE 193 *(new)* · strategic bet
+
+**Problem:** Participants finish content about faith but lack a guided place to **practice sharing the gospel** — processing their testimony, listening for the Spirit, and rehearsing what to say.
+
+**Idea sketch:**
+
+1. **How to share the gospel** — short teaching module / steps (can start as curated manual-linked content)
+2. **Process your testimony** — structured prompts (before / encounter / after; 3-minute version; written → spoken)
+3. **“What are you saying to me, Holy Spirit?”** — recurring reflective prompt with journal capture
+4. **Practice loop** — optional accountability share with group member later
+
+**Pros:** Directly serves Paedia’s mission; differentiates from generic devotion apps; natural companion to manuals + community.  
+**Cons:** Needs pastoral/content design, not just UI; larger surface; confidence lower until prompts are drafted.  
+**Effort:** ~2 person-months for a full module; **MVP (~1 PM):** prompt packs + local journal + weekly Spirit question, linked from Manual/Today.  
+**MVP RICE (approx.):** ~390 — prefer shipping MVP before full curriculum UI.
+
+**Schema gap (MVP):**
+
+```json
+users/{uid}/gospelJournal/{entryId}: {
+  "promptId": "holy_spirit_today",
+  "promptText": "What are you saying to me, Holy Spirit?",
+  "body": "...",
+  "createdAt": "..."
+}
+```
 
 ---
 
@@ -236,7 +323,8 @@ users/{uid}/bookmarks/{dayNumber}  // or bookmarkedDays: number[]
 
 **Codebase:** [`manual_hub_screen.dart`](../lib/features/manuals/manual_hub_screen.dart), [`manual_sections_list.dart`](../lib/shared/widgets/manual_sections_list.dart) (~65% done).
 
-**Effort:** ~2 weeks · Lower ROI vs cross-manual search.
+**Effort:** ~2 weeks · Lower ROI vs cross-manual search.  
+**Related:** Typography reset improves manuals without a full redesign.
 
 ---
 
@@ -268,7 +356,16 @@ users/{uid}/bookmarks/{dayNumber}  // or bookmarkedDays: number[]
 
 **Pros:** Premium native feel (Liquid Glass, Material You).  
 **Cons:** 3× maintenance; brand fragmentation.  
-**Effort:** 2–3+ person-months · Keep behind experimental flags.
+**Effort:** 2–3+ person-months · Keep behind experimental flags.  
+**Note:** Distinct from **typography reset** — native chrome ≠ reading type system.
+
+---
+
+### Scripture memorization — RICE 210 *(in progress)*
+
+**Problem:** Scripture stays on the page; users don’t embed it.
+
+**Status:** Feature largely built (onboarding, library, drills, grading API) on `staging`. Finish polish + ship rather than re-prioritise as net-new.
 
 ---
 
@@ -281,41 +378,60 @@ flowchart LR
     A[Application link]
     S[Cross-manual search]
   end
-  subgraph wave2 [Wave 2 - Community]
+  subgraph wave2 [Wave 2 - Community + formation]
     K[Key dates + ICS]
+    P[Manual practice reminders]
     U[Undo snackbar]
     M[Mobile app nudge]
   end
-  subgraph wave3 [Wave 3 - Engagement]
+  subgraph wave3 [Wave 3 - Craft + engagement]
+    T[Typography reset]
     Q[Questions callout]
     B[Bookmarks + reflection search]
     O[Onboarding polish]
   end
-  subgraph wave4 [Wave 4 - Strategic]
+  subgraph wave4 [Wave 4 - Mission modules]
+    Gosp[Gospel-sharing MVP]
+    Mem[Memorization ship]
+    D[Daily redesign]
+  end
+  subgraph wave5 [Wave 5 - Strategic]
     G[Group gating]
     AD[Admin groups + roles]
     CMS[CMS image backend]
-    D[Daily redesign]
+    Bible[Bible API]
+    Native[Platform styling]
   end
-  wave1 --> wave2 --> wave3 --> wave4
+  wave1 --> wave2 --> wave3 --> wave4 --> wave5
 ```
 
 | Wave | Features | Rationale |
 |------|----------|-----------|
 | **1** | Zoom join → Application link → Cross-manual search | Highest RICE, lowest effort, no rules risk |
-| **2** | Key dates + ICS → Undo → Mobile nudge | Community value + safety nets |
-| **3** | Questions callout → Bookmarks/search → Onboarding | Engagement without full redesign |
-| **4** | Group gating + admin → CMS → Daily/manual redesign → Bible API → Platform styling | Policy, backend, design bets |
+| **2** | Key dates + ICS → **Manual practice reminders** → Undo → Mobile nudge | Community + week-to-week formation (costly practices) |
+| **3** | **Typography reset** → Questions/bookmarks → Onboarding | Craft foundation before deeper UI redesigns |
+| **4** | **Gospel-sharing MVP** → Finish memorization ship → Daily redesign | Mission-shaped modules on the new type system |
+| **5** | Group gating + admin → CMS → Bible API → Platform styling | Policy, backend, platform bets |
+
+### Highest impact *right now* (override RICE if needed)
+
+If the goal is **formation outcomes for current cohorts** rather than pure RICE:
+
+1. **Manual practice reminders** — expensive obedience already in the manuals; just make it sticky week-to-week  
+2. **Typography reset** — raises every surface before store / wider share  
+3. **Gospel-sharing MVP** — testimony + “Holy Spirit, what are you saying?” prompts without waiting for a full curriculum shell  
+4. Then resume Wave 1 quick wins (Zoom, application link) for growth/ops
 
 ---
 
 ## Caveats
 
 1. **Reach uses 500 MAU baseline** — recalculate if Firebase Analytics shows different scale.
-2. **RICE favours quick wins** — CMS migration scores low despite long-term strategic value.
+2. **RICE favours quick wins** — gospel-sharing and CMS migration score lower despite long-term strategic / missional value; use the “Highest impact right now” override when choosing formation work.
 3. **Group gating and admin tooling are coupled** — plan together even when scored separately.
 4. **Firestore rules** — see [FIRESTORE_RULES_REVIEW.md](./FIRESTORE_RULES_REVIEW.md) before features that write new group/user fields.
-5. Update this doc when a feature ships or when effort estimates change after planning.
+5. **Typography before redesigns** — avoid restyling Today/Manuals twice.
+6. Update this doc when a feature ships or when effort estimates change after planning.
 
 ---
 
