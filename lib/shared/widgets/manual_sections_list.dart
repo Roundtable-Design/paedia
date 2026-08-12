@@ -2,7 +2,9 @@ import 'package:expandable/expandable.dart';
 import 'package:flutter/material.dart';
 
 import '/data/models/manual_section.dart';
+import '/shared/utils/html_text.dart';
 import '/shared/utils/manual_search.dart';
+import '/shared/widgets/copy_text_button.dart';
 import '/shared/widgets/empty_state.dart';
 import '/shared/widgets/expandable_panel_theme.dart';
 import '/shared/widgets/html_content_view.dart';
@@ -40,9 +42,10 @@ class _ManualSectionsListState extends State<ManualSectionsList> {
     final theme = Theme.of(context);
     final results = _results;
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
+    return SelectionArea(
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
         TextField(
           controller: _searchController,
           decoration: InputDecoration(
@@ -89,6 +92,7 @@ class _ManualSectionsListState extends State<ManualSectionsList> {
             ),
           ),
       ],
+      ),
     );
   }
 }
@@ -105,6 +109,11 @@ class _ManualSectionTile extends StatelessWidget {
   final String? snippet;
   final List<String> highlightTerms;
   final bool initiallyExpanded;
+
+  String get _sectionPlainText {
+    final body = htmlToPlainText(section.html);
+    return body.isEmpty ? section.title : '${section.title}\n\n$body';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -126,18 +135,32 @@ class _ManualSectionTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  section.title,
-                  style: theme.textTheme.titleSmall,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        section.title,
+                        style: theme.textTheme.titleSmall,
+                      ),
+                    ),
+                    CopyTextButton(
+                      text: _sectionPlainText,
+                      tooltip: 'Copy section',
+                      successMessage: 'Section copied',
+                    ),
+                  ],
                 ),
                 if (snippet != null && baseSnippetStyle != null) ...[
                   const SizedBox(height: 6),
-                  RichText(
-                    text: _highlightSpan(
-                      text: snippet!,
-                      terms: highlightTerms,
-                      baseStyle: baseSnippetStyle,
-                      theme: theme,
+                  SelectionArea(
+                    child: RichText(
+                      text: _highlightSpan(
+                        text: snippet!,
+                        terms: highlightTerms,
+                        baseStyle: baseSnippetStyle,
+                        theme: theme,
+                      ),
                     ),
                   ),
                 ],

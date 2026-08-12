@@ -64,23 +64,4 @@ class DaysRepository {
   List<Day> toDomainList(List<DaysRecord> records) {
     return records.map(Day.fromRecord).toList(growable: false);
   }
-
-  /// Fetches a day from cache when available, otherwise Firestore, then caches.
-  Future<Day?> getDayCachedFirst(int dayNumber) async {
-    final cache = DaysCacheHolder.instance;
-    if (cache != null) {
-      final cached = await cache.getDay(dayNumber);
-      if (cached != null) return cached;
-    }
-
-    final records = await getDaysOnce(
-      queryBuilder: (q) => q.where('DayNumber', isEqualTo: dayNumber),
-      singleRecord: true,
-    );
-    final day = toDomain(records.isEmpty ? null : records.first);
-    if (day != null && cache != null) {
-      await cache.putDay(day);
-    }
-    return day;
-  }
 }

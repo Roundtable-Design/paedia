@@ -29,12 +29,13 @@ class HtmlContentView extends StatelessWidget {
       '',
     );
 
-    return SelectionArea(
-      child: HtmlWidget(
-        cleaned,
-        textStyle: baseStyle,
-        factoryBuilder: () => _PaediaWidgetFactory(),
-        customStylesBuilder: (element) {
+    // Selection is handled by a parent SelectionArea; explicit copy actions
+    // cover HTML blocks where native drag-select is unreliable (esp. web).
+    return HtmlWidget(
+      cleaned,
+      textStyle: baseStyle,
+      factoryBuilder: () => _PaediaWidgetFactory(),
+      customStylesBuilder: (element) {
           switch (element.localName) {
             case 'h1':
               return {
@@ -68,22 +69,21 @@ class HtmlContentView extends StatelessWidget {
               return {
                 'font-weight': '600',
               };
-            case 'blockquote':
-              return {
-                'border-left': '3px solid #3D9970',
-                'padding-left': '12px',
-                'font-style': 'italic',
-              };
-            case 'a':
-              return {
-                'color': '#3D9970',
-                'text-decoration': 'underline',
-              };
+          case 'blockquote':
+            return {
+              'border-left': '3px solid #3D9970',
+              'padding-left': '12px',
+              'font-style': 'italic',
+            };
+          case 'a':
+            return {
+              'color': '#3D9970',
+              'text-decoration': 'underline',
+            };
             default:
               return null;
           }
         },
-      ),
     );
   }
 }

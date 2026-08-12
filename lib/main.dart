@@ -1,14 +1,16 @@
+import 'dart:async';
+
 import 'package:provider/provider.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart'
-    hide ChangeNotifierProvider;
+import 'package:flutter_riverpod/flutter_riverpod.dart' hide ChangeNotifierProvider;
 import 'package:flutter/gestures.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'auth/firebase_auth/firebase_user_provider.dart';
 import 'auth/firebase_auth/auth_util.dart';
+import '/backend/backend.dart';
 
 import 'package:flutter/foundation.dart';
 
@@ -27,6 +29,12 @@ void main() async {
   usePathUrlStrategy();
 
   await initFirebase();
+  await initFirebaseServices();
+
+  final existingUser = FirebaseAuth.instance.currentUser;
+  if (existingUser != null) {
+    await ensureUserProfileDocument(existingUser);
+  }
 
   await FlutterFlowTheme.initialize();
 
@@ -82,6 +90,7 @@ class _MyAppState extends State<MyApp> {
   late Stream<BaseAuthUser> userStream;
 
   final authUserSub = authenticatedUserStream.listen((_) {});
+  late final StreamSubscription<User?> profileEnsureSub;
 
   @override
   void initState() {
@@ -94,6 +103,13 @@ class _MyAppState extends State<MyApp> {
         _appStateNotifier.update(user);
       });
     jwtTokenStream.listen((_) {});
+    profileEnsureSub = FirebaseAuth.instance.authStateChanges().listen(
+      (user) async {
+        if (user != null) {
+          await ensureUserProfileDocument(user);
+        }
+      },
+    );
     Future.delayed(
       Duration(milliseconds: 1000),
       () => _appStateNotifier.stopShowingSplashImage(),
@@ -103,6 +119,7 @@ class _MyAppState extends State<MyApp> {
   @override
   void dispose() {
     authUserSub.cancel();
+    profileEnsureSub.cancel();
 
     super.dispose();
   }

@@ -25,11 +25,9 @@ abstract final class PaediaTheme {
     final isDark = brightness == Brightness.dark;
     final colorScheme = isDark ? _darkColorScheme : _lightColorScheme;
     final tokens = isDark ? PaediaTokens.dark : PaediaTokens.light;
-    final borderSubtle =
-        colorScheme.onSurface.withValues(alpha: isDark ? 0.06 : 0.08);
+    final borderSubtle = colorScheme.onSurface.withValues(alpha: isDark ? 0.06 : 0.08);
     final borderFocus = colorScheme.primary.withValues(alpha: 0.55);
-    final hoverFill =
-        colorScheme.onSurface.withValues(alpha: isDark ? 0.04 : 0.03);
+    final hoverFill = colorScheme.onSurface.withValues(alpha: isDark ? 0.04 : 0.03);
     final interFamily = GoogleFonts.inter().fontFamily;
     final textTheme = _textTheme(colorScheme.onSurface);
 
@@ -110,8 +108,7 @@ abstract final class PaediaTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         isDense: true,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
         fillColor: isDark
             ? colorScheme.onSurface.withValues(alpha: 0.03)
             : colorScheme.onSurface.withValues(alpha: 0.02),

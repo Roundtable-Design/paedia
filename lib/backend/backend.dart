@@ -346,10 +346,45 @@ Future<FFFirestorePage<T>> queryCollectionPage<T>(
 
 // Creates a Firestore document representing the logged in user if it doesn't yet exist
 Future maybeCreateUser(User user) async {
-  final userRecord = UsersRecord.collection.doc(user.uid);
-  final userExists = await userRecord.get().then((u) => u.exists);
-  if (userExists) {
-    currentUserDocument = await UsersRecord.getDocumentOnce(userRecord);
+  await ensureUserProfileDocument(user);
+}
+
+/// Ensures `users/{authUid}` exists and [currentUserDocument] is populated.
+///
+/// Legacy FlutterFlow accounts may store the profile under a different document
+/// id with the Firebase uid only in the `uid` field. Community reads those via
+/// query; profile screens read `users/{authUid}` directly and fail without this.
+Future<void> ensureUserProfileDocument(User user) async {
+  final canonicalRef = UsersRecord.collection.doc(user.uid);
+  final canonicalSnap = await canonicalRef.get();
+
+  if (canonicalSnap.exists && canonicalSnap.data() != null) {
+    final record = safeGet(
+      () => UsersRecord.fromSnapshot(canonicalSnap),
+      (e) => print('Error parsing users/${user.uid}:\n$e'),
+    );
+    if (record != null) {
+      currentUserDocument = record;
+      return;
+    }
+  }
+
+  final legacyRecords = await queryUsersRecordOnce(
+    queryBuilder: (q) => q.where('uid', isEqualTo: user.uid),
+    singleRecord: true,
+    limit: 1,
+  );
+
+  if (legacyRecords.isNotEmpty) {
+    final legacy = legacyRecords.first;
+    await canonicalRef.set(
+      mapToFirestore(legacy.snapshotData),
+      SetOptions(merge: true),
+    );
+    currentUserDocument = UsersRecord.getDocumentFromData(
+      legacy.snapshotData,
+      canonicalRef,
+    );
     return;
   }
 
@@ -365,8 +400,8 @@ Future maybeCreateUser(User user) async {
     createdTime: getCurrentTimestamp,
   );
 
-  await userRecord.set(userData);
-  currentUserDocument = UsersRecord.getDocumentFromData(userData, userRecord);
+  await canonicalRef.set(userData, SetOptions(merge: true));
+  currentUserDocument = UsersRecord.getDocumentFromData(userData, canonicalRef);
 }
 
 Future updateUserDocument({String? email}) async {

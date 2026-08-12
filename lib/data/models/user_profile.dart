@@ -1,3 +1,5 @@
+import 'package:firebase_auth/firebase_auth.dart';
+
 import '/backend/backend.dart';
 
 /// Immutable profile fields used by feature screens.
@@ -35,6 +37,16 @@ class UserProfile {
       startDate: record.startDate,
       whyStatement: record.whyStatement,
       closingStatement: record.closingStatement,
+    );
+  }
+
+  /// Fallback when `users/{authUid}` cannot be read from Firestore.
+  factory UserProfile.fromAuthUser(User user) {
+    return UserProfile(
+      uid: user.uid,
+      email: user.email ?? '',
+      displayName: user.displayName ?? '',
+      photoUrl: user.photoURL ?? '',
     );
   }
 }

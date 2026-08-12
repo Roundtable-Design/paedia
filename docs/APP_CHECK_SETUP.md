@@ -32,6 +32,19 @@ flutter run -d chrome \
   --dart-define=RECAPTCHA_SITE_KEY=YOUR_SITE_KEY
 ```
 
+For **staging.paedia.co** production builds, pass the same site key at build time:
+
+```bash
+flutter build web --release \
+  --dart-define=RECAPTCHA_SITE_KEY=YOUR_SITE_KEY
+```
+
+In the [reCAPTCHA admin console](https://www.google.com/recaptcha/admin), add these domains to the key used by App Check:
+
+- `staging.paedia.co`
+- `paedia.co` (and `www` if used)
+- `localhost` (local dev)
+
 ## 1. Firebase Console
 
 1. Open [App Check](https://console.firebase.google.com/project/paedia-fqv6h9/appcheck) for `paedia-fqv6h9`.

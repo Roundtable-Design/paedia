@@ -26,6 +26,7 @@ import '/features/community/community_screen.dart';
 import '/features/manuals/accessory_manual_screen.dart';
 import '/features/manuals/manual_hub_screen.dart';
 import '/features/manuals/participant_manual_screen.dart';
+import '/features/dev/theme_audit_screen.dart';
 import '/features/profile/profile_screen.dart';
 import '/features/reflections/reflections_screen.dart';
 import '/index.dart';
@@ -98,7 +99,7 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) {
 
   String postLoginRoute() {
     final doc = currentUserDocument;
-    if (doc != null && (!doc.hasGender() || !doc.hasStartDate())) {
+    if (doc == null || !doc.hasGender() || !doc.hasStartDate()) {
       return OnboardingScreen.routePath;
     }
     return '/today';
@@ -227,6 +228,14 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) {
           pageBuilder: (context, state) => buildPage(
             state,
             const OnboardingScreen(),
+          ),
+        ),
+        GoRoute(
+          path: ThemeAuditScreen.routePath,
+          name: ThemeAuditScreen.routeName,
+          pageBuilder: (context, state) => buildPage(
+            state,
+            const ThemeAuditScreen(),
           ),
         ),
         FFRoute(

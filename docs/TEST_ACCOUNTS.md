@@ -13,6 +13,16 @@ node scripts/seed-test-accounts.mjs
 
 Re-run the seed script anytime to refresh Firestore profiles (safe to repeat).
 
+**Test group (`groups/dev-test-group`):** Firestore rules disallow client-side *create* on groups. After the first create, the seed script can update members and key dates.
+
+```bash
+# One-time: create the group document (needs Application Default Credentials)
+gcloud auth application-default login
+node scripts/seed-test-group-admin.mjs
+```
+
+Then re-run `node scripts/seed-test-accounts.mjs` for routine profile updates.
+
 ## Accounts
 
 | Label | Email | Password | Profile |

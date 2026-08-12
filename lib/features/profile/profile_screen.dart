@@ -12,10 +12,13 @@ import '/auth/firebase_auth/auth_util.dart';
 import '/backend/backend.dart';
 import '/core/domain/date_math.dart';
 import '/core/features/experimental_features.dart';
+import '/flutter_flow/flutter_flow_util.dart';
 import '/core/providers/repositories_provider.dart';
 import '/core/services/programme_start_date.dart';
 import '/data/models/user_profile.dart';
 import '/data/repositories/user_repository.dart';
+import '/features/auth/onboarding_screen.dart';
+import '/features/dev/theme_audit_screen.dart';
 import '/features/reflections/reflections_providers.dart';
 import '/popups/delete_account/delete_account_widget.dart';
 import '/popups/select_gender/select_gender_widget.dart';
@@ -46,9 +49,18 @@ class ProfileScreen extends ConsumerWidget {
           ),
           data: (profile) {
             if (profile == null) {
-              return const EmptyState(
-                title: 'Not signed in',
-                message: 'Sign in to view your profile.',
+              if (!loggedIn) {
+                return const EmptyState(
+                  title: 'Not signed in',
+                  message: 'Sign in to view your profile.',
+                );
+              }
+              return EmptyState(
+                title: 'Complete your profile',
+                message:
+                    'We could not load your saved profile. Finish setup to use Today and Manuals.',
+                actionLabel: 'Complete setup',
+                onAction: () => context.go(OnboardingScreen.routePath),
               );
             }
             return _ProfileBody(profile: profile);
@@ -383,6 +395,7 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
           );
       if (url == null) throw Exception('Upload failed');
       await ref.read(userRepositoryProvider).updatePhotoUrl(url);
+      ref.invalidate(userProfileProvider);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Profile photo updated')),
@@ -405,6 +418,7 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
     try {
       final synced =
           await ref.read(userRepositoryProvider).syncPhotoFromAuthProvider();
+      if (synced) ref.invalidate(userProfileProvider);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -799,6 +813,10 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
         ),
         _saveStatusLabel(_closingStatus),
         const Divider(height: 32),
+        Text('Appearance', style: theme.textTheme.titleMedium),
+        const SizedBox(height: 8),
+        const _AppearanceSection(),
+        const Divider(height: 32),
         Text('Experimental', style: theme.textTheme.titleMedium),
         const SizedBox(height: 4),
         Text(
@@ -840,6 +858,28 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
   }
 }
 
+class _AppearanceSection extends StatelessWidget {
+  const _AppearanceSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: const Text('Dark mode'),
+      subtitle: const Text('Use a dark colour scheme across the app.'),
+      value: isDark,
+      onChanged: (value) {
+        setDarkModeSetting(
+          context,
+          value ? ThemeMode.dark : ThemeMode.light,
+        );
+      },
+    );
+  }
+}
+
 class _ExperimentalFeaturesSection extends ConsumerWidget {
   const _ExperimentalFeaturesSection();
 
@@ -866,6 +906,22 @@ class _ExperimentalFeaturesSection extends ConsumerWidget {
           value: settings.dayIllustrations,
           onChanged: settings.enabled ? notifier.setDayIllustrations : null,
         ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Theme audit'),
+          subtitle: const Text(
+              'Open a side-by-side light/dark preview of common UI components.'),
+          value: settings.themeAudit,
+          onChanged: settings.enabled ? notifier.setThemeAudit : null,
+        ),
+        if (settings.showThemeAudit)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.contrast_outlined),
+            title: const Text('Open theme audit'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.push(ThemeAuditScreen.routePath),
+          ),
       ],
     );
   }

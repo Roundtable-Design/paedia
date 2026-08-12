@@ -84,9 +84,45 @@ View in Firebase Console → Analytics → DebugView (enable debug mode on devic
 
 ### Alerts
 
-- Sentry: email alert on **new issue** or **regression** after deploy.
-- **Linear (recommended):** auto-create Linear issues from Sentry alerts (see below).
+- Sentry: alert on **new issue** (Slack for immediate attention) plus **Linear** for tracking.
 - Firebase: enable Analytics data export to BigQuery only when you need SQL (paid GCP).
+
+## Sentry → Slack (get notified) + Linear (track issues)
+
+**Recommended pattern:** one Sentry issue alert with **two actions** — Slack pings you in real time; Linear keeps a structured backlog you can triage later. You do not need to watch Linear for new bugs if Slack is wired up.
+
+### Current state (roundtable-studio / paedia)
+
+| Rule | ID | What it does |
+|------|-----|--------------|
+| [Send a notification for high priority issues](https://roundtable-studio.sentry.io/monitors/alerts/632408/) | 632408 | Email to issue owners when a **high-priority** issue is new or regresses |
+
+That default rule does **not** cover every new error and does **not** post to Slack or Linear. Add the rule below (or edit this one) so Paedia production errors reach you.
+
+### 1. Connect Slack in Sentry (one-time, org admin)
+
+1. [Sentry → Settings → Integrations → Slack](https://roundtable-studio.sentry.io/settings/integrations/slack/)
+2. **Add Workspace** and authorize your Roundtable Slack.
+3. Pick a channel such as `#paedia-alerts` (create the channel first if needed).
+
+### 2. Create the Paedia new-issue alert
+
+1. Open [Create issue alert for paedia](https://roundtable-studio.sentry.io/alerts/rules/paedia/new/issue/).
+2. **Set conditions:** *A new issue is created* (optionally add filter: environment equals `production`).
+3. **Then add actions** (both on the same rule):
+   - **Send a Slack notification** → your workspace → `#paedia-alerts` (or `#engineering`).
+   - **Create a Linear issue** → team **Roundtablestudio** → label `sentry` / `bug` if you use them.
+4. Name it e.g. `Paedia: new issue → Slack + Linear` and save.
+
+When an error first appears in production, you get a Slack message with a link to Sentry; Linear gets a linked issue automatically (you already enabled Sentry in Linear with auto complete/reopen).
+
+### 3. Optional: Linear → Slack (backup)
+
+If you prefer notifications only from Linear: Linear → **Settings → Integrations → Slack** → subscribe the Paedia project or `sentry` label to the same channel. This is redundant if Sentry already posts to Slack; use it only if you want *all* Linear activity, not just Sentry-sourced issues.
+
+### 4. Email fallback
+
+Sentry → **User Settings → Notifications** → enable email for *Assigned issues* and *Regression issues*. Useful when Slack is quiet.
 
 ## Sentry → Linear (auto-create issues)
 

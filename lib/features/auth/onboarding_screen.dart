@@ -264,7 +264,7 @@ bool userNeedsOnboarding(UserProfile? profile) {
 /// Destination after sign-in — matches router [postLoginRoute] logic.
 String resolvePostLoginPath() {
   final doc = currentUserDocument;
-  if (doc != null && (!doc.hasGender() || !doc.hasStartDate())) {
+  if (doc == null || !doc.hasGender() || !doc.hasStartDate()) {
     return OnboardingScreen.routePath;
   }
   return '/today';

@@ -7,24 +7,34 @@ import '/backend/backend.dart';
 import '/backend/firebase_storage/storage.dart';
 import '/core/domain/date_math.dart';
 import '/data/models/user_profile.dart';
+import '/data/repositories/user_profile_stream.dart';
 
 class UserRepository {
   Stream<UserProfile?> watchCurrentUser() {
-    final uid = currentUserUid;
-    if (uid.isEmpty) {
-      return Stream.value(null);
-    }
-    return UsersRecord.getDocument(UsersRecord.collection.doc(uid))
-        .map((record) => UserProfile.fromRecord(record));
+    return watchUserProfileStream(currentUserUid);
   }
 
   Future<UserProfile?> getCurrentUserOnce() async {
     final uid = currentUserUid;
     if (uid.isEmpty) return null;
-    final record = await UsersRecord.getDocumentOnce(
-      UsersRecord.collection.doc(uid),
-    );
-    return UserProfile.fromRecord(record);
+
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null) {
+      await ensureUserProfileDocument(user);
+    }
+
+    final record = await UsersRecord.collection.doc(uid).get();
+    if (record.exists && record.data() != null) {
+      final parsed = safeGet(
+        () => UsersRecord.fromSnapshot(record),
+        (e) => print('Error parsing users/$uid: $e'),
+      );
+      if (parsed != null) {
+        return UserProfile.fromRecord(parsed);
+      }
+    }
+
+    return profileFromAuthUser(uid);
   }
 
   Future<void> updateStartDate(DateTime startDate) async {

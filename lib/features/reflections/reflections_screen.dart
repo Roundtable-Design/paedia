@@ -18,6 +18,9 @@ import '/shared/widgets/day_header.dart';
 import '/shared/widgets/empty_state.dart';
 import '/shared/widgets/expandable_panel_theme.dart';
 import '/shared/widgets/day_illustration.dart';
+import '/shared/utils/day_plain_text.dart';
+import '/shared/widgets/copy_text_button.dart';
+import '/shared/widgets/ereader_help_dialog.dart';
 import '/shared/widgets/html_content_view.dart';
 import '/shared/widgets/loading_indicator.dart';
 
@@ -28,6 +31,7 @@ class ReflectionsScreen extends ConsumerWidget {
     ref.invalidate(userProfileProvider);
     ref.invalidate(programmeStartDateProvider);
     ref.invalidate(todayDayProvider);
+    ref.invalidate(tomorrowDayProvider);
     ref.invalidate(pastDaysProvider);
     await Future<void>.delayed(const Duration(milliseconds: 400));
   }
@@ -282,16 +286,16 @@ class _DayCard extends ConsumerStatefulWidget {
 class _DayCardState extends ConsumerState<_DayCard> {
   bool _exporting = false;
 
-  Future<void> _exportPdf() async {
+  Future<void> _exportPdf(Day day) async {
     if (_exporting) return;
     setState(() => _exporting = true);
     try {
-      final doc = await const DayPdfBuilder().build(widget.day);
+      final doc = await const DayPdfBuilder().build(day);
       await Printing.sharePdf(
         bytes: await doc.save(),
-        filename: 'paedia-day-${widget.day.dayNumber}.pdf',
+        filename: 'paedia-day-${day.dayNumber}.pdf',
       );
-      await AppAnalytics.logPdfExport(dayNumber: widget.day.dayNumber);
+      await AppAnalytics.logPdfExport(dayNumber: day.dayNumber);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -304,12 +308,24 @@ class _DayCardState extends ConsumerState<_DayCard> {
     }
   }
 
+  void _onPdfMenuSelected(String value, Day? tomorrow) {
+    switch (value) {
+      case 'today':
+        _exportPdf(widget.day);
+      case 'tomorrow':
+        if (tomorrow != null) _exportPdf(tomorrow);
+      case 'ereader':
+        showEreaderHelpDialog(context);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final day = widget.day;
     final theme = widget.theme;
     final showIllustration =
         ref.watch(experimentalFeaturesProvider).showDayIllustrations;
+    final tomorrow = ref.watch(tomorrowDayProvider).valueOrNull;
 
     return Card(
       child: Padding(
@@ -322,21 +338,44 @@ class _DayCardState extends ConsumerState<_DayCard> {
               const SizedBox(height: 16),
             ],
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
                   child: Text(day.title, style: theme.textTheme.titleMedium),
                 ),
-                IconButton(
-                  tooltip: 'Export PDF',
-                  icon: _exporting
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: LoadingIndicator(size: 20),
-                        )
-                      : const Icon(Icons.picture_as_pdf_outlined),
-                  onPressed: _exporting ? null : _exportPdf,
+                CopyTextButton(
+                  text: dayFullPlainText(day),
+                  tooltip: 'Copy all',
+                  successMessage: 'Day copied',
                 ),
+                if (_exporting)
+                  const SizedBox(
+                    width: 40,
+                    height: 40,
+                    child: Center(child: LoadingIndicator(size: 20)),
+                  )
+                else
+                  PopupMenuButton<String>(
+                    tooltip: 'PDF options',
+                    icon: const Icon(Icons.picture_as_pdf_outlined),
+                    onSelected: (value) => _onPdfMenuSelected(value, tomorrow),
+                    itemBuilder: (context) => [
+                      const PopupMenuItem(
+                        value: 'today',
+                        child: Text("Export today's PDF"),
+                      ),
+                      if (tomorrow != null)
+                        const PopupMenuItem(
+                          value: 'tomorrow',
+                          child: Text("Export tomorrow's PDF"),
+                        ),
+                      const PopupMenuDivider(),
+                      const PopupMenuItem(
+                        value: 'ereader',
+                        child: Text('Send to e-reader…'),
+                      ),
+                    ],
+                  ),
               ],
             ),
             if (day.subtitle.isNotEmpty) ...[
@@ -375,7 +414,20 @@ class _DayAccordion extends StatelessWidget {
           collapsed: const SizedBox.shrink(),
           expanded: Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: _DaySections(day: day),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: CopyTextButton(
+                    text: dayFullPlainText(day),
+                    tooltip: 'Copy all',
+                    successMessage: 'Day copied',
+                  ),
+                ),
+                _DaySections(day: day),
+              ],
+            ),
           ),
         ),
       ),
@@ -391,57 +443,21 @@ class _DaySections extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final sections = <({String title, String body, bool isHtml})>[
-      if (day.preamble.isNotEmpty)
-        (title: 'Preamble', body: day.preamble, isHtml: false),
-      if (day.scripture.isNotEmpty)
-        (title: 'Scripture', body: day.scripture, isHtml: true),
-      if (day.callToPrayer.isNotEmpty)
-        (title: 'Call to prayer', body: day.callToPrayer, isHtml: true),
-      if (day.encouragementToRead.isNotEmpty)
-        (
-          title: 'Encouragement to read',
-          body: day.encouragementToRead,
-          isHtml: true,
-        ),
-      if (day.reflection.isNotEmpty)
-        (
-          title: day.reflectionTitle.isNotEmpty
-              ? day.reflectionTitle
-              : 'Reflection',
-          body: day.reflection,
-          isHtml: true,
-        ),
-      if (day.questions.isNotEmpty)
-        (
-          title:
-              day.questionsTitle.isNotEmpty ? day.questionsTitle : 'Questions',
-          body: day.questions,
-          isHtml: true,
-        ),
-      if (day.finalWord.isNotEmpty)
-        (title: 'Final word', body: day.finalWord, isHtml: true),
-    ];
+    final sections = dayContentSections(day);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         for (final section in sections) ...[
-          Text(
-            section.title,
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.15,
-              color: theme.colorScheme.onSurface,
-            ),
+          CopyableSectionHeader(
+            title: section.title,
+            textToCopy: daySectionPlainText(section),
           ),
           const SizedBox(height: 8),
           if (section.isHtml)
             HtmlContentView(html: section.body)
           else
-            SelectionArea(
-              child: Text(section.body, style: theme.textTheme.bodyMedium),
-            ),
+            Text(section.body, style: theme.textTheme.bodyMedium),
           const SizedBox(height: 20),
         ],
       ],

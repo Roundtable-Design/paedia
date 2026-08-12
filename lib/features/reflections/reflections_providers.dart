@@ -31,6 +31,23 @@ final todayDayProvider = StreamProvider<Day?>((ref) {
   return daysRepo.watchDay(dayNumber);
 });
 
+/// Tomorrow's reflection when still within the 90-day programme (null on day 90+).
+final tomorrowDayProvider = StreamProvider<Day?>((ref) {
+  final startDate = ref.watch(programmeStartDateProvider);
+  final daysRepo = ref.watch(daysRepositoryProvider);
+
+  if (startDate == null || isProgrammePreStart(startDate)) {
+    return Stream.value(null);
+  }
+
+  final dayNumber = programmeDayNumber(startDate);
+  if (dayNumber == null || dayNumber >= 90) {
+    return Stream.value(null);
+  }
+
+  return daysRepo.watchDay(dayNumber + 1);
+});
+
 final pastDaysProvider = StreamProvider<List<Day>>((ref) {
   final startDate = ref.watch(programmeStartDateProvider);
   final daysRepo = ref.watch(daysRepositoryProvider);
